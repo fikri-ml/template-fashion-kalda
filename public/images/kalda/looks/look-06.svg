@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900">
+  <defs>
+    <radialGradient id="studioFloor06" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#111111" stop-opacity="0.26" />
+      <stop offset="55%" stop-color="#111111" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#111111" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <ellipse cx="300" cy="808" rx="125" ry="16" fill="url(#studioFloor06)" />
+
+  <!-- Minimalist Model Head & Neck -->
+  <ellipse cx="300" cy="138" rx="28" ry="34" fill="#D6D4CF" />
+  <path d="M276 124 C278 102 322 102 324 124 C318 112 282 112 276 124 Z" fill="#1C1C1C" />
+  <rect x="287" y="168" width="26" height="32" rx="8" fill="#C9C5BC" />
+
+  <!-- Trousers -->
+  <path d="M236 420 L364 420 L394 758 L314 758 L300 548 L286 758 L206 758 Z" fill="#6A7177" />
+  <line x1="300" y1="425" x2="300" y2="548" stroke="#111111" stroke-opacity="0.18" stroke-width="1.5" />
+  <line x1="256" y1="430" x2="246" y2="746" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1.5" />
+  <line x1="344" y1="430" x2="354" y2="746" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1.5" />
+
+  <!-- Top Garment -->
+  <path d="M214 212 L274 194 Q300 206 326 194 L386 212 L428 378 L394 388 L372 272 L366 442 L234 442 L228 272 L206 388 L172 378 Z" fill="#4F534A" />
+  <path d="M274 194 Q300 212 326 194" fill="none" stroke="#111111" stroke-opacity="0.25" stroke-width="2" />
+
+  
+
+  <!-- Hands -->
+  <ellipse cx="188" cy="396" rx="11" ry="16" fill="#C9C5BC" />
+  <ellipse cx="412" cy="396" rx="11" ry="16" fill="#C9C5BC" />
+
+  <!-- Sneakers -->
+  <path d="M222 756 L284 756 L290 792 L206 798 Q196 798 198 784 Z" fill="#3A3A38" />
+  <path d="M198 792 L290 788 L290 802 L198 802 Z" fill="#EFEFED" stroke="#111111" stroke-opacity="0.18" stroke-width="1" />
+
+  <path d="M316 756 L378 756 L402 784 Q404 798 394 798 L310 792 Z" fill="#3A3A38" />
+  <path d="M310 788 L402 792 L402 802 L310 802 Z" fill="#EFEFED" stroke="#111111" stroke-opacity="0.18" stroke-width="1" />
+</svg>

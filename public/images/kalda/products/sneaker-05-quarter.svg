@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="140 165 620 305" width="620" height="305">
+  <defs>
+    <radialGradient id="shoeShadow05quarter" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#111111" stop-opacity="0.28" />
+      <stop offset="55%" stop-color="#111111" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#111111" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <ellipse cx="450" cy="446" rx="255" ry="18" fill="url(#shoeShadow05quarter)" />
+  <g transform="translate(900, 0) scale(-1, 1)">
+    <g transform="translate(20, -10) rotate(-6 450 320)">
+    <path d="M210 405 Q470 426 708 386 L714 408 Q470 450 204 424 Z" fill="#111111" stroke="#111111" stroke-opacity="0.2" stroke-width="1.5" />
+    <path d="M214 392 L244 260 Q282 238 332 266 L414 232 Q462 214 516 248 L672 328 Q712 350 708 386 Q470 420 214 392 Z" fill="#4A463F" />
+    <path d="M224 392 L246 272 Q294 278 340 342 L356 402 Z" fill="#2E2B27" />
+    <path d="M400 256 L512 268 L620 348 L470 368 Z" fill="#B8B3A8" fill-opacity="0.65" />
+    <line x1="422" y1="252" x2="468" y2="262" stroke="#111111" stroke-width="4" stroke-linecap="round" />
+    <line x1="454" y1="276" x2="500" y2="286" stroke="#111111" stroke-width="4" stroke-linecap="round" />
+    <line x1="486" y1="300" x2="532" y2="310" stroke="#111111" stroke-width="4" stroke-linecap="round" />
+  </g>
+  </g>
+</svg>

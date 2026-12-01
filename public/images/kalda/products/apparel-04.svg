@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+  <rect width="600" height="600" fill="#EFEFED" />
+  <text x="32" y="42" font-family="Inter, Arial, sans-serif" font-size="11" letter-spacing="3" fill="#7A7873">OVERSHIRT JACKET</text>
+    <path d="M160 158 L248 130 L300 182 L352 130 L440 158 L496 310 L438 326 L406 232 L406 476 L194 476 L194 232 L162 326 L104 310 Z" fill="#1C1C1C" stroke="#7A7873" stroke-width="2" />
+  <line x1="300" y1="182" x2="300" y2="476" stroke="#7A7873" stroke-width="2" />
+  <rect x="220" y="318" width="54" height="68" fill="none" stroke="#7A7873" stroke-width="1.5" />
+  <rect x="326" y="318" width="54" height="68" fill="none" stroke="#7A7873" stroke-width="1.5" />
+</svg>

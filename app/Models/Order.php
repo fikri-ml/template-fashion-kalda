@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
+
+class Order extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'order_number',
+        'user_id',
+        'customer_name',
+        'customer_email',
+        'customer_phone',
+        'shipping_address',
+        'shipping_city',
+        'shipping_postal_code',
+        'shipping_method',
+        'payment_method',
+        'payment_status',
+        'status',
+        'subtotal_idr',
+        'shipping_cost_idr',
+        'total_idr',
+        'notes',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'user_id' => 'integer',
+            'subtotal_idr' => 'integer',
+            'shipping_cost_idr' => 'integer',
+            'total_idr' => 'integer',
+        ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class);
+    }
+
+    public static function generateOrderNumber(): string
+    {
+        $date = now()->format('Ymd');
+        $suffix = Str::upper(Str::random(4));
+
+        return "KLD-{$date}-{$suffix}";
+    }
+}

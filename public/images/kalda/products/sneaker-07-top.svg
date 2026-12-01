@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="140 165 620 305" width="620" height="305">
+  <defs>
+    <radialGradient id="shoeShadow07top" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#111111" stop-opacity="0.28" />
+      <stop offset="55%" stop-color="#111111" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#111111" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <ellipse cx="450" cy="446" rx="255" ry="18" fill="url(#shoeShadow07top)" />
+  <g transform="translate(900, 0) scale(-1, 1)">
+    <g transform="translate(0, 10)">
+    <!-- Outer Sole Rim -->
+    <path d="M235 310 C235 220 330 198 465 206 C600 214 700 245 700 305 C700 365 600 396 465 404 C330 412 235 390 235 310 Z" fill="#C9C5BC" stroke="#111111" stroke-opacity="0.2" stroke-width="1.5" />
+    <!-- Upper Top Down -->
+    <path d="M250 310 C250 234 340 214 465 220 C588 226 680 254 680 305 C680 356 588 384 465 390 C340 396 250 386 250 310 Z" fill="#F5F5F4" />
+    <!-- Collar Opening -->
+    <ellipse cx="340" cy="308" rx="68" ry="44" fill="#1C1C1C" stroke="#7A7873" stroke-width="2" />
+    <!-- Tongue & Lacing -->
+    <path d="M395 270 L535 282 L535 328 L395 342 Z" fill="#7A7873" fill-opacity="0.5" />
+    <line x1="420" y1="276" x2="420" y2="336" stroke="#C9C5BC" stroke-width="4" stroke-linecap="round" />
+    <line x1="455" y1="280" x2="455" y2="332" stroke="#C9C5BC" stroke-width="4" stroke-linecap="round" />
+    <line x1="490" y1="284" x2="490" y2="328" stroke="#C9C5BC" stroke-width="4" stroke-linecap="round" />
+    <line x1="525" y1="288" x2="525" y2="324" stroke="#C9C5BC" stroke-width="4" stroke-linecap="round" />
+  </g>
+  </g>
+</svg>

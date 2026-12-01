@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="140 165 620 305" width="620" height="305">
+  <defs>
+    <radialGradient id="shoeShadow05detail" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#111111" stop-opacity="0.28" />
+      <stop offset="55%" stop-color="#111111" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#111111" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <ellipse cx="450" cy="446" rx="255" ry="18" fill="url(#shoeShadow05detail)" />
+  <g transform="translate(900, 0) scale(-1, 1)">
+    <g transform="translate(40, 15)">
+    <!-- Zoomed Heel & Midsole Architecture -->
+    <path d="M220 400 L660 400 L670 432 L212 432 Z" fill="#111111" stroke="#111111" stroke-opacity="0.22" stroke-width="1.5" />
+    <path d="M240 210 Q380 186 540 218 L646 398 L226 400 Z" fill="#4A463F" />
+    <path d="M236 280 Q360 256 450 400 L226 400 Z" fill="#2E2B27" />
+    <rect x="260" y="232" width="120" height="24" rx="4" fill="#B8B3A8" />
+    <line x1="250" y1="355" x2="625" y2="355" stroke="#111111" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="6 6" />
+  </g>
+  </g>
+</svg>

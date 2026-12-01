@@ -1,0 +1,476 @@
+import { router } from '@inertiajs/react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { useState } from 'react';
+import { useBagDrawer } from '../Layouts/StorefrontLayout';
+import { formatIdr } from '../utils/formatIdr';
+
+export default function SneakerShowcaseSection({ sneakers = [] }) {
+    const { openBag } = useBagDrawer();
+    const [activeIndex, setActiveIndex] = useState(0);
+    const [viewMode, setViewMode] = useState('runway'); // 'runway' | 'detail'
+    const [activeImageIndex, setActiveImageIndex] = useState(0);
+    const [selectedVariantByProduct, setSelectedVariantByProduct] = useState({});
+    const [submitting, setSubmitting] = useState(false);
+
+    if (!sneakers.length) {
+        return null;
+    }
+
+    const total = sneakers.length;
+    const activeSneaker = sneakers[activeIndex] ?? sneakers[0];
+    const gallery = activeSneaker.gallery_images?.length
+        ? activeSneaker.gallery_images
+        : [activeSneaker.primary_image];
+    const activeImage = gallery[activeImageIndex] ?? gallery[0];
+    const variants = activeSneaker.variants ?? [];
+    const selectedVariantId = selectedVariantByProduct[activeSneaker.id] ?? null;
+    const selectedVariant = variants.find((v) => v.id === selectedVariantId) ?? null;
+
+    const pad = (n) => String(n).padStart(2, '0');
+
+    const switchSneaker = (nextIndex) => {
+        const clamped = (nextIndex + total) % total;
+        setActiveIndex(clamped);
+        setActiveImageIndex(0);
+    };
+
+    const handleSelectSize = (variant) => {
+        if (!variant.is_available || variant.stock <= 0) {
+            return;
+        }
+        setSelectedVariantByProduct((prev) => ({
+            ...prev,
+            [activeSneaker.id]: variant.id,
+        }));
+    };
+
+    const handleAddToBag = () => {
+        if (!selectedVariant || selectedVariant.stock <= 0 || !selectedVariant.is_available) {
+            return;
+        }
+
+        setSubmitting(true);
+        router.post(
+            '/bag/items',
+            { product_variant_id: selectedVariant.id, quantity: 1 },
+            {
+                preserveScroll: true,
+                onSuccess: () => openBag(),
+                onFinish: () => setSubmitting(false),
+            },
+        );
+    };
+
+    return (
+        <section id="sneakers" className="overflow-x-clip bg-[#FFFFFF] border-b border-[#E5E5E5] py-12 md:py-16">
+            {/* Top Bar */}
+            <div className="mx-auto max-w-[1440px] px-6 md:px-10">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E5E5] pb-4 mb-8">
+                    <div className="flex items-center gap-4">
+                        <span className="text-[10px] uppercase tracking-[0.18em] text-[#7A7873]">
+                            Footwear Archive
+                        </span>
+                        <span className="text-[10px] uppercase tracking-[0.18em] text-[#111111]">
+                            {pad(activeIndex + 1)} / {pad(total)}
+                        </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setViewMode('runway')}
+                            className={`px-3 py-1 text-[11px] uppercase tracking-[0.14em] transition-colors ${
+                                viewMode === 'runway'
+                                    ? 'bg-[#111111] text-[#FFFFFF]'
+                                    : 'border border-[#DCDAD5] text-[#7A7873] hover:text-[#111111]'
+                            }`}
+                        >
+                            Runway
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setViewMode('detail')}
+                            className={`px-3 py-1 text-[11px] uppercase tracking-[0.14em] transition-colors ${
+                                viewMode === 'detail'
+                                    ? 'bg-[#111111] text-[#FFFFFF]'
+                                    : 'border border-[#DCDAD5] text-[#7A7873] hover:text-[#111111]'
+                            }`}
+                        >
+                            Detail View
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+                {viewMode === 'runway' ? (
+                    <div className="flex flex-col justify-between gap-10">
+                        <div className="grid w-full max-w-none grid-cols-1 lg:grid-cols-[360px_1fr] items-center gap-8 pl-6 md:pl-10 lg:pl-[max(2.5rem,calc((100vw-1440px)/2+2.5rem))] pr-0">
+                            {/* Left Title & Quick Details */}
+                            <div>
+                                <p className="text-[11px] uppercase tracking-[0.16em] text-[#7A7873]">
+                                    {pad(activeIndex + 1)} / {pad(total)}
+                                </p>
+                                <h2 className="mt-2 font-[family-name:var(--font-display)] text-5xl md:text-6xl font-bold uppercase tracking-tight leading-[0.94] text-[#111111]">
+                                    {activeSneaker.name}
+                                </h2>
+                                <p className="mt-4 text-base font-medium text-[#111111]">
+                                    {formatIdr(selectedVariant?.price_override_idr ?? activeSneaker.price_idr)}
+                                </p>
+                                {activeSneaker.description && (
+                                    <p className="mt-3 text-xs leading-relaxed text-[#7A7873] max-w-xs">
+                                        {activeSneaker.description}
+                                    </p>
+                                )}
+
+                                <button
+                                    type="button"
+                                    onClick={() => setViewMode('detail')}
+                                    className="mt-6 inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-[#111111] border-b border-[#111111] pb-1 hover:opacity-75 transition-opacity"
+                                >
+                                    <span>View details</span>
+                                    <span>→</span>
+                                </button>
+                            </div>
+
+                            {/* Right-Anchored Quarter-Circle (1/4 Circle) Arc Sneaker Runway */}
+                            <div className="relative h-[450px] sm:h-[500px] w-full overflow-hidden select-none">
+                                {sneakers.map((sneaker, index) => {
+                                    let delta = index - activeIndex;
+                                    if (delta > total / 2) {
+                                        delta -= total;
+                                    }
+                                    if (delta < -total / 2) {
+                                        delta += total;
+                                    }
+
+                                    const isActive = delta === 0;
+                                    const cx = -75;
+                                    const cy = 315;
+                                    const rx = 540;
+                                    const ry = 380;
+                                    const activeAngleDeg = -134;
+                                    const stepAngleDeg = 26;
+
+                                    const angleRad = ((activeAngleDeg + delta * stepAngleDeg) * Math.PI) / 180;
+                                    const x = cx + rx * Math.cos(angleRad);
+                                    const y = cy + ry * Math.sin(angleRad);
+
+                                    const absDelta = Math.abs(delta);
+                                    const scale =
+                                        delta === 0
+                                            ? 1.06
+                                            : delta === -1
+                                              ? 0.74
+                                              : delta === 1
+                                                ? 0.66
+                                                : delta === 2
+                                                  ? 0.44
+                                                  : delta === -2
+                                                    ? 0.4
+                                                    : 0.28;
+                                    const opacity =
+                                        delta === 0
+                                            ? 1
+                                            : delta === -1
+                                              ? 0.94
+                                              : delta === 1
+                                                ? 0.9
+                                                : delta === 2
+                                                  ? 0.72
+                                                  : delta === -2
+                                                    ? 0.18
+                                                    : 0;
+                                    const rotateDeg =
+                                        delta === 0
+                                            ? 0
+                                            : delta === -1
+                                              ? -6
+                                              : delta === 1
+                                                ? 5
+                                                : delta === 2
+                                                  ? 9
+                                                  : -10;
+                                    const zIndex =
+                                        delta === 0
+                                            ? 50
+                                            : delta === -1
+                                              ? 38
+                                              : delta === 1
+                                                ? 34
+                                                : delta === 2
+                                                  ? 24
+                                                  : delta === -2
+                                                    ? 20
+                                                    : 5;
+
+                                    return (
+                                        <button
+                                            key={sneaker.id}
+                                            type="button"
+                                            disabled={absDelta > 2}
+                                            onClick={() =>
+                                                isActive ? setViewMode('detail') : switchSneaker(index)
+                                            }
+                                            aria-label={sneaker.name}
+                                            style={{
+                                                transform: `translate(50%, -50%) translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)}) rotate(${rotateDeg}deg)`,
+                                                opacity,
+                                                zIndex,
+                                                pointerEvents: absDelta > 2 ? 'none' : 'auto',
+                                                transition:
+                                                    'transform 540ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease',
+                                            }}
+                                            className="group absolute right-0 top-1/2 w-64 sm:w-80 md:w-[340px] bg-transparent focus:outline-none"
+                                        >
+                                            <div className="relative aspect-[2/1] w-full bg-transparent flex flex-col items-center justify-center">
+                                                <img
+                                                    src={sneaker.primary_image}
+                                                    alt={sneaker.name}
+                                                    className="relative z-10 h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.04]"
+                                                />
+                                                <div
+                                                    aria-hidden="true"
+                                                    className={`pointer-events-none mx-auto -mt-3 rounded-full transition-all duration-300 ${
+                                                        isActive
+                                                            ? 'h-4 w-[70%] bg-[#111111]/20 blur-md'
+                                                            : 'h-3 w-[62%] bg-[#111111]/12 blur-[6px]'
+                                                    }`}
+                                                />
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        {/* Bottom Scrubber + Quick Size Selector */}
+                        <div className="mx-auto w-full max-w-[1440px] px-6 md:px-10">
+                            <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-6 border-t border-[#E5E5E5] pt-6">
+                            <div className="flex items-center gap-4 flex-1 max-w-md">
+                                <button
+                                    type="button"
+                                    onClick={() => switchSneaker(activeIndex - 1)}
+                                    aria-label="Previous sneaker"
+                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#DCDAD5] text-[#111111] hover:border-[#111111]"
+                                >
+                                    <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                </button>
+                                <input
+                                    type="range"
+                                    min={0}
+                                    max={total - 1}
+                                    value={activeIndex}
+                                    onChange={(e) => switchSneaker(Number(e.target.value))}
+                                    aria-label="Scrub sneaker catalog"
+                                    className="kalda-scrubber w-full"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => switchSneaker(activeIndex + 1)}
+                                    aria-label="Next sneaker"
+                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#DCDAD5] text-[#111111] hover:border-[#111111]"
+                                >
+                                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                </button>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-[10px] uppercase tracking-[0.16em] text-[#7A7873] mr-1">
+                                    Size
+                                </span>
+                                {variants.map((variant) => {
+                                    const outOfStock = !variant.is_available || variant.stock <= 0;
+                                    const isSelected = selectedVariantId === variant.id;
+
+                                    return (
+                                        <button
+                                            key={variant.id}
+                                            type="button"
+                                            disabled={outOfStock}
+                                            onClick={() => handleSelectSize(variant)}
+                                            className={`h-9 min-w-[44px] px-2.5 text-xs font-medium border transition-colors ${
+                                                outOfStock
+                                                    ? 'border-[#E5E5E5] text-[#D6D4CF] line-through cursor-not-allowed'
+                                                    : isSelected
+                                                      ? 'border-[#111111] bg-[#111111] text-[#FFFFFF]'
+                                                      : 'border-[#DCDAD5] bg-[#FFFFFF] text-[#111111] hover:border-[#111111]'
+                                            }`}
+                                        >
+                                            {variant.size_label}
+                                        </button>
+                                    );
+                                })}
+
+                                <button
+                                    type="button"
+                                    disabled={!selectedVariant || submitting}
+                                    onClick={handleAddToBag}
+                                    className={`ml-1 h-9 px-5 text-xs font-medium uppercase tracking-[0.12em] transition-colors ${
+                                        selectedVariant
+                                            ? 'bg-[#111111] text-[#FFFFFF] hover:bg-[#1C1C1C]'
+                                            : 'border border-[#DCDAD5] bg-[#F5F5F4] text-[#7A7873] cursor-not-allowed'
+                                    }`}
+                                >
+                                    {submitting
+                                        ? 'Adding...'
+                                        : selectedVariant
+                                          ? 'Add to bag'
+                                          : 'Select a size'}
+                                </button>
+                            </div>
+                        </div>
+                        </div>
+                    </div>
+                ) : (
+                    /* Focused Detail View (Asymmetric 2-Column) */
+                    <div className="mx-auto max-w-[1440px] px-6 md:px-10 grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-10 lg:gap-14 items-start">
+                        {/* Left: Hero Image + 4 Angle Thumbnails + Bottom Nav */}
+                        <div>
+                            <div className="aspect-[3/2] w-full bg-[#F5F5F4] border border-[#E5E5E5] flex items-center justify-center overflow-hidden">
+                                <img
+                                    src={activeImage}
+                                    alt={`${activeSneaker.name} angle ${activeImageIndex + 1}`}
+                                    className="h-full w-full object-contain p-4 md:p-8"
+                                />
+                            </div>
+
+                            <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+                                <div className="flex items-center gap-2.5">
+                                    {gallery.map((imgSrc, idx) => {
+                                        const isActiveThumb = idx === activeImageIndex;
+                                        return (
+                                            <button
+                                                key={`${activeSneaker.id}-thumb-${idx}`}
+                                                type="button"
+                                                onClick={() => setActiveImageIndex(idx)}
+                                                aria-label={`View angle ${idx + 1}`}
+                                                className={`h-14 w-16 bg-[#F5F5F4] border overflow-hidden transition-colors ${
+                                                    isActiveThumb
+                                                        ? 'border-[#111111]'
+                                                        : 'border-[#E5E5E5] hover:border-[#7A7873]'
+                                                }`}
+                                            >
+                                                <img
+                                                    src={imgSrc}
+                                                    alt=""
+                                                    className="h-full w-full object-contain p-1"
+                                                />
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="flex items-center gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => switchSneaker(activeIndex - 1)}
+                                        aria-label="Previous sneaker"
+                                        className="flex h-8 w-8 items-center justify-center rounded-full border border-[#DCDAD5] text-[#111111] hover:border-[#111111]"
+                                    >
+                                        <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                    </button>
+                                    <span className="text-xs font-medium tracking-wider text-[#7A7873]">
+                                        {pad(activeIndex + 1)} / {pad(total)}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => switchSneaker(activeIndex + 1)}
+                                        aria-label="Next sneaker"
+                                        className="flex h-8 w-8 items-center justify-center rounded-full border border-[#DCDAD5] text-[#111111] hover:border-[#111111]"
+                                    >
+                                        <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Right: Editorial Spec, Size Grid 40-46, Add to Bag */}
+                        <div className="flex flex-col justify-between">
+                            <div>
+                                <p className="text-[11px] uppercase tracking-[0.16em] text-[#7A7873]">
+                                    {activeSneaker.eyebrow}
+                                </p>
+                                <h2 className="mt-2 font-[family-name:var(--font-display)] text-4xl md:text-5xl font-bold uppercase tracking-tight leading-[0.95] text-[#111111]">
+                                    {activeSneaker.name}
+                                </h2>
+                                <p className="mt-3 text-lg font-medium text-[#111111]">
+                                    {formatIdr(selectedVariant?.price_override_idr ?? activeSneaker.price_idr)}
+                                </p>
+
+                                {activeSneaker.description && (
+                                    <p className="mt-4 text-xs leading-relaxed text-[#7A7873]">
+                                        {activeSneaker.description}
+                                    </p>
+                                )}
+
+                                <div className="mt-8 border-t border-[#E5E5E5] pt-6">
+                                    <div className="flex items-center justify-between mb-3">
+                                        <span className="text-xs font-medium uppercase tracking-[0.14em] text-[#111111]">
+                                            Select size
+                                        </span>
+                                        {selectedVariant && (
+                                            <span className="text-[11px] text-[#7A7873]">
+                                                {selectedVariant.stock} in stock
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <div className="grid grid-cols-4 gap-2">
+                                        {variants.map((variant) => {
+                                            const outOfStock = !variant.is_available || variant.stock <= 0;
+                                            const isSelected = selectedVariantId === variant.id;
+
+                                            return (
+                                                <button
+                                                    key={variant.id}
+                                                    type="button"
+                                                    disabled={outOfStock}
+                                                    onClick={() => handleSelectSize(variant)}
+                                                    className={`py-2.5 text-xs font-medium border transition-colors ${
+                                                        outOfStock
+                                                            ? 'border-[#E5E5E5] bg-[#F5F5F4] text-[#D6D4CF] line-through cursor-not-allowed'
+                                                            : isSelected
+                                                              ? 'border-[#111111] bg-[#111111] text-[#FFFFFF]'
+                                                              : 'border-[#DCDAD5] bg-[#FFFFFF] text-[#111111] hover:border-[#111111]'
+                                                    }`}
+                                                >
+                                                    {variant.size_label}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="mt-8">
+                                <button
+                                    type="button"
+                                    disabled={!selectedVariant || submitting}
+                                    onClick={handleAddToBag}
+                                    className={`flex w-full items-center justify-center py-4 text-xs font-medium uppercase tracking-[0.14em] transition-colors ${
+                                        selectedVariant
+                                            ? 'bg-[#111111] text-[#FFFFFF] hover:bg-[#1C1C1C]'
+                                            : 'border border-[#DCDAD5] bg-[#F5F5F4] text-[#7A7873] cursor-not-allowed'
+                                    }`}
+                                >
+                                    {submitting
+                                        ? 'Adding...'
+                                        : selectedVariant
+                                          ? 'Add to bag'
+                                          : 'Select a size'}
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setViewMode('runway')}
+                                    className="mt-4 text-xs uppercase tracking-[0.14em] text-[#7A7873] hover:text-[#111111]"
+                                >
+                                    ← Back to runway view
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+        </section>
+    );
+}
