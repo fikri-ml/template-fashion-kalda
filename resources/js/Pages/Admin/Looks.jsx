@@ -1,8 +1,10 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Images, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import AdminModal from '../../Components/AdminModal';
+import ProductImage from '../../Components/ProductImage';
 import AdminLayout from '../../Layouts/AdminLayout';
+import { titleCase } from '../../utils/formatText';
 
 const emptyLook = (products) => {
     const firstProduct = products[0];
@@ -146,81 +148,99 @@ export default function Looks({ looks = [], products = [] }) {
     const errorMessages = Object.values(errors).filter(Boolean);
 
     return (
-        <AdminLayout title="Editorial Looks">
+        <AdminLayout title="Looks">
             <Head title="Admin Looks" />
 
-            <div className="border border-[#E5E5E5] bg-[#FFFFFF]">
-                <div className="flex items-center justify-between border-b border-[#E5E5E5] px-5 py-4">
-                    <span className="text-xs uppercase tracking-[0.14em] text-[#7A7873]">
-                        {looks.length} Looks
-                    </span>
-                    <button
-                        type="button"
-                        onClick={openCreateModal}
-                        className="inline-flex items-center gap-1.5 border border-[#DCDAD5] px-3 py-1.5 text-[11px] uppercase tracking-wider hover:border-[#111111]"
-                    >
-                        <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
-                        New Look
-                    </button>
-                </div>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted">
+                    {looks.length} editorial {looks.length === 1 ? 'look' : 'looks'} in the archive
+                </p>
+                <button type="button" onClick={openCreateModal} className="btn-primary px-4 py-2 text-sm">
+                    <Plus className="h-4 w-4" strokeWidth={1.8} />
+                    New look
+                </button>
+            </div>
 
-                <div className="divide-y divide-[#E5E5E5]">
+            {looks.length === 0 ? (
+                <div className="rounded-lg border border-line bg-surface p-12 text-center">
+                    <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-subtle text-muted">
+                        <Images className="h-5 w-5" strokeWidth={1.6} />
+                    </span>
+                    <h2 className="mt-4 text-base font-medium text-ink">No looks yet</h2>
+                    <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted">
+                        Create an editorial look and pin the pieces customers can shop directly from the image.
+                    </p>
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {looks.map((look) => (
-                        <div
-                            key={look.id}
-                            className={`flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between ${
-                                editingId === look.id ? 'bg-[#F5F5F4]' : ''
-                            }`}
-                        >
-                            <div className="flex items-center gap-4">
-                                <img
+                        <article key={look.id} className="overflow-hidden rounded-lg border border-line bg-surface">
+                            <div className="relative flex aspect-[4/5] items-center justify-center bg-subtle/70 p-4">
+                                <ProductImage
                                     src={look.hero_image}
                                     alt={look.title}
-                                    className="h-16 w-12 border border-[#E5E5E5] bg-[#EFEFED] object-contain"
+                                    className="h-full w-full object-contain"
                                 />
-                                <div>
-                                    <p className="text-[10px] uppercase tracking-[0.16em] text-[#7A7873]">
-                                        LOOK {look.code}
-                                    </p>
-                                    <h3 className="text-sm font-medium text-[#111111]">{look.title}</h3>
-                                    <p className="text-[11px] text-[#7A7873]">
-                                        {look.items?.length ?? 0} pieces · {look.is_active ? 'Active' : 'Hidden'}
-                                    </p>
-                                </div>
+                                <span className="absolute left-3 top-3 rounded-full border border-line bg-surface/90 px-2.5 py-1 text-[11px] font-medium text-muted backdrop-blur-sm">
+                                    Look {look.code}
+                                </span>
+                                <span
+                                    className={`badge absolute right-3 top-3 ${
+                                        look.is_active
+                                            ? 'bg-olive-soft text-olive'
+                                            : 'bg-slate-soft text-slate'
+                                    }`}
+                                >
+                                    {look.is_active ? 'Live' : 'Hidden'}
+                                </span>
                             </div>
 
-                            <div className="space-x-3 text-xs">
-                                <button
-                                    type="button"
-                                    onClick={() => startEdit(look)}
-                                    className="underline text-[#111111]"
-                                >
-                                    Edit
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => handleDelete(look)}
-                                    className="text-red-700 hover:underline"
-                                >
-                                    Delete
-                                </button>
+                            <div className="p-4">
+                                <h3 className="font-[family-name:var(--font-display)] text-base font-semibold tracking-[-0.02em] text-ink">
+                                    {titleCase(look.title)}
+                                </h3>
+                                {look.subtitle && (
+                                    <p className="mt-0.5 line-clamp-1 text-sm text-muted">
+                                        {titleCase(look.subtitle)}
+                                    </p>
+                                )}
+                                <p className="mt-2 text-xs text-muted">
+                                    {look.items?.length ?? 0} pieces · Sort {look.sort_order ?? 0}
+                                </p>
+
+                                <div className="mt-4 flex items-center gap-4 border-t border-line pt-3 text-sm">
+                                    <button
+                                        type="button"
+                                        onClick={() => startEdit(look)}
+                                        className="font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink"
+                                    >
+                                        Edit
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleDelete(look)}
+                                        className="font-medium text-terracotta transition-colors hover:text-[#8F4930]"
+                                    >
+                                        Delete
+                                    </button>
+                                </div>
                             </div>
-                        </div>
+                        </article>
                     ))}
                 </div>
-            </div>
+            )}
 
             <AdminModal
                 open={isCreateModalOpen}
                 onClose={closeCreateModal}
-                title={editingId ? `Edit Look ${data.code}` : 'Create Look'}
+                title={editingId ? `Edit look ${data.code}` : 'New look'}
                 busy={processing}
                 maxWidth="max-w-3xl"
             >
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form onSubmit={handleSubmit} className="space-y-6">
                     {errorMessages.length > 0 && (
-                        <div className="border border-red-800 bg-[#FFFFFF] px-4 py-3 text-xs text-red-700" role="alert">
-                            <p className="font-medium uppercase tracking-[0.12em]">Please fix the following:</p>
+                        <div className="rounded-md border border-terracotta/20 bg-terracotta-soft px-4 py-3 text-sm text-terracotta" role="alert">
+                            <p className="font-medium">Please check the following fields:</p>
                             <ul className="mt-2 list-disc space-y-1 pl-4">
                                 {errorMessages.map((message, index) => (
                                     <li key={index}>{message}</li>
@@ -229,195 +249,258 @@ export default function Looks({ looks = [], products = [] }) {
                         </div>
                     )}
 
-                    <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
-                        <div>
-                            <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Code</label>
-                            <input
-                                type="text"
-                                value={data.code}
-                                onChange={(e) => setData('code', e.target.value)}
-                                placeholder="07"
-                                className="w-full border border-[#DCDAD5] px-3 py-2"
-                                required
-                            />
-                            {errors.code && <p className="mt-1 text-[11px] text-red-700">{errors.code}</p>}
+                    <section>
+                        <h3 className="text-sm font-semibold text-ink">Look details</h3>
+                        <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                            <div>
+                                <label htmlFor="code" className="field-label">
+                                    Code
+                                </label>
+                                <input
+                                    id="code"
+                                    type="text"
+                                    value={data.code}
+                                    onChange={(e) => setData('code', e.target.value)}
+                                    placeholder="07"
+                                    className="field-input"
+                                    required
+                                />
+                                {errors.code && <p className="field-error">{errors.code}</p>}
+                            </div>
+                            <div className="sm:col-span-2">
+                                <label htmlFor="title" className="field-label">
+                                    Title
+                                </label>
+                                <input
+                                    id="title"
+                                    type="text"
+                                    value={data.title}
+                                    onChange={(e) => setData('title', e.target.value)}
+                                    className="field-input"
+                                    required
+                                />
+                                {errors.title && <p className="field-error">{errors.title}</p>}
+                            </div>
+                            <div className="sm:col-span-3">
+                                <label htmlFor="subtitle" className="field-label">
+                                    Subtitle
+                                </label>
+                                <input
+                                    id="subtitle"
+                                    type="text"
+                                    value={data.subtitle}
+                                    onChange={(e) => setData('subtitle', e.target.value)}
+                                    className="field-input"
+                                    placeholder="A short styling note for the look"
+                                />
+                                {errors.subtitle && <p className="field-error">{errors.subtitle}</p>}
+                            </div>
+                            <div className="sm:col-span-2">
+                                <label htmlFor="hero_image" className="field-label">
+                                    Hero image path
+                                </label>
+                                <input
+                                    id="hero_image"
+                                    type="text"
+                                    value={data.hero_image}
+                                    onChange={(e) => setData('hero_image', e.target.value)}
+                                    className="field-input"
+                                    required
+                                />
+                                {errors.hero_image && <p className="field-error">{errors.hero_image}</p>}
+                            </div>
+                            <div>
+                                <label htmlFor="sort_order" className="field-label">
+                                    Sort order
+                                </label>
+                                <input
+                                    id="sort_order"
+                                    type="number"
+                                    value={data.sort_order}
+                                    onChange={(e) => setData('sort_order', Number(e.target.value))}
+                                    className="field-input"
+                                />
+                                {errors.sort_order && <p className="field-error">{errors.sort_order}</p>}
+                            </div>
                         </div>
-                        <div className="sm:col-span-2">
-                            <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Title</label>
+
+                        <label className="mt-4 flex items-center gap-2 text-sm text-ink">
                             <input
-                                type="text"
-                                value={data.title}
-                                onChange={(e) => setData('title', e.target.value)}
-                                className="w-full border border-[#DCDAD5] px-3 py-2"
-                                required
+                                type="checkbox"
+                                checked={data.is_active}
+                                onChange={(e) => setData('is_active', e.target.checked)}
+                                className="h-4 w-4 rounded border-line-strong accent-ink"
                             />
-                            {errors.title && <p className="mt-1 text-[11px] text-red-700">{errors.title}</p>}
-                        </div>
-                    </div>
+                            Active on storefront
+                        </label>
+                    </section>
 
-                    <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-                        <div>
-                            <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Hero Image Path</label>
-                            <input
-                                type="text"
-                                value={data.hero_image}
-                                onChange={(e) => setData('hero_image', e.target.value)}
-                                className="w-full border border-[#DCDAD5] px-3 py-2"
-                                required
-                            />
-                            {errors.hero_image && <p className="mt-1 text-[11px] text-red-700">{errors.hero_image}</p>}
-                        </div>
-                        <div>
-                            <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Sort Order</label>
-                            <input
-                                type="number"
-                                value={data.sort_order}
-                                onChange={(e) => setData('sort_order', Number(e.target.value))}
-                                className="w-full border border-[#DCDAD5] px-3 py-2"
-                            />
-                            {errors.sort_order && <p className="mt-1 text-[11px] text-red-700">{errors.sort_order}</p>}
-                        </div>
-                    </div>
-
-                    <div className="text-xs">
-                        <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Subtitle</label>
-                        <input
-                            type="text"
-                            value={data.subtitle}
-                            onChange={(e) => setData('subtitle', e.target.value)}
-                            className="w-full border border-[#DCDAD5] px-3 py-2"
-                        />
-                        {errors.subtitle && <p className="mt-1 text-[11px] text-red-700">{errors.subtitle}</p>}
-                    </div>
-
-                    <label className="flex items-center gap-2 text-xs">
-                        <input
-                            type="checkbox"
-                            checked={data.is_active}
-                            onChange={(e) => setData('is_active', e.target.checked)}
-                            className="accent-[#111111]"
-                        />
-                        Active on Storefront
-                    </label>
-
-                    <div className="border-t border-[#E5E5E5] pt-4">
-                        <div className="flex items-center justify-between mb-2">
-                            <span className="text-[10px] uppercase tracking-[0.14em] text-[#7A7873]">
-                                Look Items &amp; Hotspot Coordinates (%)
-                            </span>
+                    <section className="border-t border-line pt-6">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h3 className="text-sm font-semibold text-ink">Pieces and hotspots</h3>
+                                <p className="mt-0.5 text-xs text-muted">
+                                    Pin coordinates are percentages from the top-left of the look image.
+                                </p>
+                            </div>
                             <button
                                 type="button"
                                 onClick={addItemRow}
-                                className="text-[11px] uppercase tracking-wider underline text-[#111111]"
+                                className="btn-secondary px-3 py-1.5 text-xs"
                             >
-                                + Add Piece
+                                <Plus className="h-3.5 w-3.5" strokeWidth={1.8} />
+                                Add piece
                             </button>
                         </div>
 
-                        <div className="space-y-2.5">
+                        <div className="mt-3 space-y-3">
                             {data.items.map((item, idx) => {
                                 const prod = products.find((p) => p.id === Number(item.product_id));
                                 const prodVariants = prod?.variants ?? [];
 
                                 return (
-                                    <div key={idx} className="border border-[#E5E5E5] bg-[#F5F5F4] p-2.5 space-y-2 text-xs">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <select
-                                                value={item.product_id}
-                                                onChange={(e) => updateItemRow(idx, 'product_id', Number(e.target.value))}
-                                                className="min-w-0 flex-1 border border-[#DCDAD5] bg-[#FFFFFF] px-2 py-1.5"
-                                            >
-                                                {products.map((p) => (
-                                                    <option key={p.id} value={p.id}>
-                                                        {p.name}
-                                                    </option>
-                                                ))}
-                                            </select>
+                                    <div
+                                        key={idx}
+                                        className="space-y-3 rounded-md border border-line bg-canvas/60 p-3"
+                                    >
+                                        <div className="flex flex-wrap items-end gap-2.5">
+                                            <div className="min-w-0 flex-1">
+                                                <label
+                                                    htmlFor={`product-${idx}`}
+                                                    className="mb-1 block text-[11px] text-muted"
+                                                >
+                                                    Product
+                                                </label>
+                                                <select
+                                                    id={`product-${idx}`}
+                                                    value={item.product_id}
+                                                    onChange={(e) =>
+                                                        updateItemRow(idx, 'product_id', Number(e.target.value))
+                                                    }
+                                                    className="field-input px-2.5 py-1.5 text-xs"
+                                                >
+                                                    {products.map((p) => (
+                                                        <option key={p.id} value={p.id}>
+                                                            {titleCase(p.name)}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
 
-                                            <select
-                                                value={item.default_variant_id ?? ''}
-                                                onChange={(e) => updateItemRow(idx, 'default_variant_id', Number(e.target.value))}
-                                                className="w-24 border border-[#DCDAD5] bg-[#FFFFFF] px-2 py-1.5"
-                                            >
-                                                {prodVariants.map((v) => (
-                                                    <option key={v.id} value={v.id}>
-                                                        {v.size_label}
-                                                    </option>
-                                                ))}
-                                            </select>
+                                            <div className="w-28">
+                                                <label
+                                                    htmlFor={`variant-${idx}`}
+                                                    className="mb-1 block text-[11px] text-muted"
+                                                >
+                                                    Default size
+                                                </label>
+                                                <select
+                                                    id={`variant-${idx}`}
+                                                    value={item.default_variant_id ?? ''}
+                                                    onChange={(e) =>
+                                                        updateItemRow(
+                                                            idx,
+                                                            'default_variant_id',
+                                                            Number(e.target.value),
+                                                        )
+                                                    }
+                                                    className="field-input px-2.5 py-1.5 text-xs"
+                                                >
+                                                    {prodVariants.map((v) => (
+                                                        <option key={v.id} value={v.id}>
+                                                            {v.size_label}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
 
                                             <button
                                                 type="button"
                                                 onClick={() => removeItemRow(idx)}
-                                                className="text-[#7A7873] hover:text-red-700"
+                                                className="flex h-[34px] w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-terracotta-soft hover:text-terracotta"
                                                 aria-label="Remove piece"
                                             >
-                                                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.7} />
                                             </button>
                                         </div>
 
                                         <div className="grid grid-cols-3 gap-2">
-                                            <label className="text-[10px] text-[#7A7873]">
-                                                Pin X (%)
+                                            <div>
+                                                <label
+                                                    htmlFor={`pin-x-${idx}`}
+                                                    className="mb-1 block text-[11px] text-muted"
+                                                >
+                                                    Pin X (%)
+                                                </label>
                                                 <input
+                                                    id={`pin-x-${idx}`}
                                                     type="number"
                                                     step="0.5"
                                                     min={0}
                                                     max={100}
                                                     value={item.pin_x}
-                                                    onChange={(e) => updateItemRow(idx, 'pin_x', Number(e.target.value))}
-                                                    className="mt-0.5 w-full border border-[#DCDAD5] bg-[#FFFFFF] px-2 py-1 text-xs text-[#111111]"
+                                                    onChange={(e) =>
+                                                        updateItemRow(idx, 'pin_x', Number(e.target.value))
+                                                    }
+                                                    className="field-input px-2.5 py-1.5 text-xs"
                                                 />
-                                            </label>
-                                            <label className="text-[10px] text-[#7A7873]">
-                                                Pin Y (%)
+                                            </div>
+                                            <div>
+                                                <label
+                                                    htmlFor={`pin-y-${idx}`}
+                                                    className="mb-1 block text-[11px] text-muted"
+                                                >
+                                                    Pin Y (%)
+                                                </label>
                                                 <input
+                                                    id={`pin-y-${idx}`}
                                                     type="number"
                                                     step="0.5"
                                                     min={0}
                                                     max={100}
                                                     value={item.pin_y}
-                                                    onChange={(e) => updateItemRow(idx, 'pin_y', Number(e.target.value))}
-                                                    className="mt-0.5 w-full border border-[#DCDAD5] bg-[#FFFFFF] px-2 py-1 text-xs text-[#111111]"
+                                                    onChange={(e) =>
+                                                        updateItemRow(idx, 'pin_y', Number(e.target.value))
+                                                    }
+                                                    className="field-input px-2.5 py-1.5 text-xs"
                                                 />
-                                            </label>
-                                            <label className="text-[10px] text-[#7A7873]">
-                                                Order
+                                            </div>
+                                            <div>
+                                                <label
+                                                    htmlFor={`item-order-${idx}`}
+                                                    className="mb-1 block text-[11px] text-muted"
+                                                >
+                                                    Order
+                                                </label>
                                                 <input
+                                                    id={`item-order-${idx}`}
                                                     type="number"
                                                     min={0}
                                                     value={item.sort_order}
-                                                    onChange={(e) => updateItemRow(idx, 'sort_order', Number(e.target.value))}
-                                                    className="mt-0.5 w-full border border-[#DCDAD5] bg-[#FFFFFF] px-2 py-1 text-xs text-[#111111]"
+                                                    onChange={(e) =>
+                                                        updateItemRow(
+                                                            idx,
+                                                            'sort_order',
+                                                            Number(e.target.value),
+                                                        )
+                                                    }
+                                                    className="field-input px-2.5 py-1.5 text-xs"
                                                 />
-                                            </label>
+                                            </div>
                                         </div>
                                     </div>
                                 );
                             })}
                         </div>
-                        {errors.items && <p className="mt-1 text-[11px] text-red-700">{errors.items}</p>}
-                    </div>
+                        {errors.items && <p className="field-error">{errors.items}</p>}
+                    </section>
 
-                    <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex items-center justify-end gap-3 border-t border-[#E5E5E5] bg-[#FFFFFF] px-5 py-4 sm:-mx-6 sm:-mb-6 sm:px-6">
-                        <button
-                            type="button"
-                            onClick={closeCreateModal}
-                            disabled={processing}
-                            className="border border-[#DCDAD5] px-4 py-2 text-[11px] uppercase tracking-wider text-[#111111] hover:border-[#111111] disabled:opacity-50"
-                        >
+                    <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex items-center justify-end gap-3 border-t border-line bg-surface px-5 py-4 sm:-mx-6 sm:-mb-6 sm:px-6">
+                        <button type="button" onClick={closeCreateModal} disabled={processing} className="btn-secondary">
                             Cancel
                         </button>
-                        <button
-                            type="submit"
-                            disabled={processing}
-                            className="bg-[#111111] px-5 py-2 text-[11px] font-medium uppercase tracking-[0.14em] text-[#FFFFFF] hover:bg-[#1C1C1C] disabled:opacity-50"
-                        >
-                            {processing
-                                ? 'Saving...'
-                                : editingId
-                                  ? 'Save Look Changes'
-                                  : 'Create Look'}
+                        <button type="submit" disabled={processing} className="btn-primary">
+                            {processing ? 'Saving…' : editingId ? 'Save look' : 'Create look'}
                         </button>
                     </div>
                 </form>

@@ -1,10 +1,11 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Package, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import AdminModal from '../../Components/AdminModal';
 import ProductImage from '../../Components/ProductImage';
 import AdminLayout from '../../Layouts/AdminLayout';
 import { formatIdr } from '../../utils/formatIdr';
+import { labelize, titleCase } from '../../utils/formatText';
 
 const emptyProduct = () => ({
     id: null,
@@ -12,7 +13,7 @@ const emptyProduct = () => ({
     name: '',
     slug: '',
     category: 'footwear',
-    eyebrow: "MEN'S FOOTWEAR",
+    eyebrow: "Men's footwear",
     description: '',
     price_idr: 1490000,
     primary_image: '/images/kalda/products/sneaker-01-side.svg',
@@ -29,6 +30,18 @@ const emptyProduct = () => ({
         { size_label: '43', stock: 5, is_available: true },
     ],
 });
+
+function StockBadge({ totalStock }) {
+    if (totalStock <= 0) {
+        return <span className="badge bg-terracotta-soft text-terracotta">Out of stock</span>;
+    }
+
+    if (totalStock <= 5) {
+        return <span className="badge bg-terracotta-soft text-terracotta">Low · {totalStock}</span>;
+    }
+
+    return <span className="badge bg-olive-soft text-olive">In stock · {totalStock}</span>;
+}
 
 export default function Products({ products = [] }) {
     const [editingId, setEditingId] = useState(null);
@@ -146,10 +159,7 @@ export default function Products({ products = [] }) {
     };
 
     const addVariantRow = () => {
-        setData('variants', [
-            ...data.variants,
-            { size_label: '', stock: 0, is_available: true },
-        ]);
+        setData('variants', [...data.variants, { size_label: '', stock: 0, is_available: true }]);
     };
 
     const updateVariantRow = (idx, field, value) => {
@@ -201,75 +211,119 @@ export default function Products({ products = [] }) {
     const errorMessages = Object.values(errors).filter(Boolean);
 
     return (
-        <AdminLayout title="Products & Variants">
+        <AdminLayout title="Products">
             <Head title="Admin Products" />
 
-            <div className="border border-[#E5E5E5] bg-[#FFFFFF]">
-                <div className="flex items-center justify-between border-b border-[#E5E5E5] px-5 py-4">
-                    <span className="text-xs uppercase tracking-[0.14em] text-[#7A7873]">
-                        {products.length} Products
-                    </span>
-                    <button
-                        type="button"
-                        onClick={openCreateModal}
-                        className="inline-flex items-center gap-1.5 border border-[#DCDAD5] px-3 py-1.5 text-[11px] uppercase tracking-wider hover:border-[#111111]"
-                    >
-                        <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
-                        New Product
-                    </button>
-                </div>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted">
+                    {products.length} {products.length === 1 ? 'product' : 'products'} in the catalogue
+                </p>
+                <button type="button" onClick={openCreateModal} className="btn-primary px-4 py-2 text-sm">
+                    <Plus className="h-4 w-4" strokeWidth={1.8} />
+                    New product
+                </button>
+            </div>
 
+            <div className="overflow-hidden rounded-lg border border-line bg-surface">
                 <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                        <thead className="border-b border-[#E5E5E5] bg-[#F5F5F4] text-[10px] uppercase tracking-[0.14em] text-[#7A7873]">
+                    <table className="w-full min-w-[760px] text-left text-sm">
+                        <thead className="border-b border-line bg-subtle/60 text-xs font-medium text-muted">
                             <tr>
-                                <th className="px-4 py-3">Product</th>
-                                <th className="px-4 py-3">Category</th>
-                                <th className="px-4 py-3">Price</th>
-                                <th className="px-4 py-3">Stock</th>
-                                <th className="px-4 py-3 text-right">Actions</th>
+                                <th className="px-5 py-3.5">Product</th>
+                                <th className="px-5 py-3.5">Category</th>
+                                <th className="px-5 py-3.5">Price</th>
+                                <th className="px-5 py-3.5">Stock</th>
+                                <th className="px-5 py-3.5 text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#E5E5E5]">
+                        <tbody className="divide-y divide-line">
+                            {products.length === 0 && (
+                                <tr>
+                                    <td colSpan={5} className="px-5 py-14 text-center">
+                                        <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-subtle text-muted">
+                                            <Package className="h-5 w-5" strokeWidth={1.6} />
+                                        </span>
+                                        <p className="mt-4 text-sm font-medium text-ink">No products yet</p>
+                                        <p className="mt-1 text-sm text-muted">
+                                            Add your first product to start building the catalogue.
+                                        </p>
+                                    </td>
+                                </tr>
+                            )}
+
                             {products.map((product) => {
-                                const totalStock = (product.variants ?? []).reduce((s, v) => s + Number(v.stock || 0), 0);
+                                const totalStock = (product.variants ?? []).reduce(
+                                    (s, v) => s + Number(v.stock || 0),
+                                    0,
+                                );
+
                                 return (
-                                    <tr key={product.id} className={editingId === product.id ? 'bg-[#F5F5F4]' : ''}>
-                                        <td className="px-4 py-3">
-                                            <div className="flex items-center gap-3">
+                                    <tr
+                                        key={product.id}
+                                        className={`transition-colors hover:bg-canvas/70 ${
+                                            editingId === product.id ? 'bg-subtle/60' : ''
+                                        }`}
+                                    >
+                                        <td className="px-5 py-4">
+                                            <div className="flex items-center gap-3.5">
                                                 <ProductImage
                                                     src={product.primary_image}
                                                     alt={product.name}
-                                                    className="h-10 w-10 border border-[#E5E5E5] bg-[#EFEFED] object-contain p-0.5"
+                                                    className="h-12 w-12 shrink-0 rounded-md border border-line bg-subtle object-contain p-1"
                                                 />
-                                                <div>
-                                                    <p className="font-medium uppercase text-[#111111]">{product.name}</p>
-                                                    <p className="text-[11px] text-[#7A7873]">
-                                                        {product.sku} {product.is_featured_sneaker ? '· Featured Sneaker' : ''}
-                                                    </p>
+                                                <div className="min-w-0">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <p className="truncate font-medium text-ink">
+                                                            {titleCase(product.name)}
+                                                        </p>
+                                                        {product.is_featured_sneaker && (
+                                                            <span className="badge bg-olive-soft text-olive">
+                                                                Featured
+                                                            </span>
+                                                        )}
+                                                        {!product.is_active && (
+                                                            <span className="badge bg-slate-soft text-slate">
+                                                                Hidden
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="mt-0.5 text-xs text-muted">{product.sku}</p>
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-4 py-3 uppercase text-[#7A7873]">{product.category}</td>
-                                        <td className="px-4 py-3 font-medium">{formatIdr(product.price_idr)}</td>
-                                        <td className="px-4 py-3 text-[#7A7873]">
-                                            {totalStock} ({product.variants?.length ?? 0} sizes)
+                                        <td className="px-5 py-4">
+                                            <span className="badge bg-subtle text-muted">
+                                                {labelize(product.category)}
+                                            </span>
                                         </td>
-                                        <td className="px-4 py-3 text-right space-x-3">
-                                            <button
-                                                type="button"
-                                                onClick={() => startEdit(product)}
-                                                className="underline text-[#111111]"
-                                            >
-                                                Edit
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDelete(product)}
-                                                className="text-red-700 hover:underline"
-                                            >
-                                                Delete
-                                            </button>
+                                        <td className="px-5 py-4 font-medium text-ink">
+                                            {formatIdr(product.price_idr)}
+                                        </td>
+                                        <td className="px-5 py-4">
+                                            <div className="flex flex-col items-start gap-1.5">
+                                                <StockBadge totalStock={totalStock} />
+                                                <span className="text-xs text-muted">
+                                                    {product.variants?.length ?? 0} sizes
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td className="px-5 py-4">
+                                            <div className="flex items-center justify-end gap-4 text-sm">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => startEdit(product)}
+                                                    className="font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink"
+                                                >
+                                                    Edit
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDelete(product)}
+                                                    className="font-medium text-terracotta transition-colors hover:text-[#8F4930]"
+                                                >
+                                                    Delete
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 );
@@ -282,14 +336,14 @@ export default function Products({ products = [] }) {
             <AdminModal
                 open={isCreateModalOpen}
                 onClose={closeCreateModal}
-                title={editingId ? 'Edit Product' : 'Create Product'}
+                title={editingId ? 'Edit product' : 'New product'}
                 busy={processing}
                 maxWidth="max-w-3xl"
             >
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form onSubmit={handleSubmit} className="space-y-6">
                     {errorMessages.length > 0 && (
-                        <div className="border border-red-800 bg-[#FFFFFF] px-4 py-3 text-xs text-red-700" role="alert">
-                            <p className="font-medium uppercase tracking-[0.12em]">Please fix the following:</p>
+                        <div className="rounded-md border border-terracotta/20 bg-terracotta-soft px-4 py-3 text-sm text-terracotta" role="alert">
+                            <p className="font-medium">Please check the following fields:</p>
                             <ul className="mt-2 list-disc space-y-1 pl-4">
                                 {errorMessages.map((message, index) => (
                                     <li key={index}>{message}</li>
@@ -298,317 +352,349 @@ export default function Products({ products = [] }) {
                         </div>
                     )}
 
-                    <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-                        <div>
-                            <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">SKU</label>
-                            <input
-                                type="text"
-                                value={data.sku}
-                                onChange={(e) => setData('sku', e.target.value)}
-                                className="w-full border border-[#DCDAD5] px-3 py-2 focus:border-[#111111] focus:outline-none"
-                                required
-                            />
-                            {errors.sku && <p className="mt-1 text-[11px] text-red-700">{errors.sku}</p>}
-                        </div>
-                        <div>
-                            <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Category</label>
-                            <select
-                                value={data.category}
-                                onChange={(e) => setData('category', e.target.value)}
-                                className="w-full border border-[#DCDAD5] px-3 py-2 focus:border-[#111111] focus:outline-none"
-                            >
-                                <option value="footwear">footwear</option>
-                                <option value="tops">tops</option>
-                                <option value="outerwear">outerwear</option>
-                                <option value="bottoms">bottoms</option>
-                                <option value="accessories">accessories</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-                        <div>
-                            <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Name</label>
-                            <input
-                                type="text"
-                                value={data.name}
-                                onChange={(e) => setData('name', e.target.value)}
-                                className="w-full border border-[#DCDAD5] px-3 py-2 focus:border-[#111111] focus:outline-none"
-                                required
-                            />
-                            {errors.name && <p className="mt-1 text-[11px] text-red-700">{errors.name}</p>}
-                        </div>
-                        <div>
-                            <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Eyebrow</label>
-                            <input
-                                type="text"
-                                value={data.eyebrow}
-                                onChange={(e) => setData('eyebrow', e.target.value)}
-                                className="w-full border border-[#DCDAD5] px-3 py-2 focus:border-[#111111] focus:outline-none"
-                                required
-                            />
-                            {errors.eyebrow && <p className="mt-1 text-[11px] text-red-700">{errors.eyebrow}</p>}
-                        </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-                        <div>
-                            <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Price (IDR)</label>
-                            <input
-                                type="number"
-                                value={data.price_idr}
-                                onChange={(e) => setData('price_idr', Number(e.target.value))}
-                                className="w-full border border-[#DCDAD5] px-3 py-2 focus:border-[#111111] focus:outline-none"
-                                required
-                            />
-                            {errors.price_idr && <p className="mt-1 text-[11px] text-red-700">{errors.price_idr}</p>}
-                        </div>
-                        <div>
-                            <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Sort Order</label>
-                            <input
-                                type="number"
-                                value={data.sort_order}
-                                onChange={(e) => setData('sort_order', Number(e.target.value))}
-                                className="w-full border border-[#DCDAD5] px-3 py-2 focus:border-[#111111] focus:outline-none"
-                            />
-                            {errors.sort_order && <p className="mt-1 text-[11px] text-red-700">{errors.sort_order}</p>}
-                        </div>
-                    </div>
-
-                    <div className="text-xs">
-                        <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Primary Image</label>
-                        <div className="flex flex-col gap-3 sm:flex-row">
-                            <div className="flex h-24 w-24 shrink-0 items-center justify-center border border-[#E5E5E5] bg-[#F5F5F4]">
-                                {primaryPreview || data.primary_image ? (
-                                    <ProductImage
-                                        src={primaryPreview ?? data.primary_image}
-                                        alt="Primary image preview"
-                                        className="h-full w-full object-contain p-1"
-                                    />
-                                ) : (
-                                    <span className="px-2 text-center text-[10px] uppercase tracking-wider text-[#7A7873]">
-                                        No image
-                                    </span>
-                                )}
-                            </div>
-
-                            <div className="min-w-0 flex-1 space-y-2">
+                    <section>
+                        <h3 className="text-sm font-semibold text-ink">Basics</h3>
+                        <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div>
+                                <label htmlFor="sku" className="field-label">
+                                    SKU
+                                </label>
                                 <input
+                                    id="sku"
                                     type="text"
-                                    value={data.primary_image}
-                                    onChange={(e) => setData('primary_image', e.target.value)}
-                                    placeholder="/images/products/... or /images/kalda/products/..."
-                                    className="w-full border border-[#DCDAD5] px-3 py-2 focus:border-[#111111] focus:outline-none"
+                                    value={data.sku}
+                                    onChange={(e) => setData('sku', e.target.value)}
+                                    className="field-input"
+                                    required
                                 />
-                                {errors.primary_image && <p className="text-[11px] text-red-700">{errors.primary_image}</p>}
-
-                                <div>
-                                    <label className="mb-1 block text-[10px] uppercase tracking-wider text-[#7A7873]">
-                                        Upload new image (JPEG, PNG, WebP, GIF)
-                                    </label>
-                                    <input
-                                        ref={primaryFileInputRef}
-                                        type="file"
-                                        accept="image/jpeg,image/png,image/webp,image/gif"
-                                        onChange={handlePrimaryFileChange}
-                                        className="block w-full text-[11px] text-[#7A7873] file:mr-3 file:border-0 file:bg-[#111111] file:px-3 file:py-2 file:text-[10px] file:font-medium file:uppercase file:tracking-wider file:text-[#FFFFFF] hover:file:bg-[#1C1C1C]"
-                                    />
-                                    {data.primary_image_file && (
-                                        <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-[#7A7873]">
-                                            <span className="truncate">
-                                                {data.primary_image_file.name} · converted to WebP on save
-                                            </span>
-                                            <button
-                                                type="button"
-                                                onClick={clearPrimaryFile}
-                                                className="shrink-0 underline hover:text-[#111111]"
-                                            >
-                                                Clear
-                                            </button>
-                                        </div>
-                                    )}
-                                    {errors.primary_image_file && (
-                                        <p className="mt-1 text-[11px] text-red-700">{errors.primary_image_file}</p>
-                                    )}
-                                </div>
+                                {errors.sku && <p className="field-error">{errors.sku}</p>}
+                            </div>
+                            <div>
+                                <label htmlFor="category" className="field-label">
+                                    Category
+                                </label>
+                                <select
+                                    id="category"
+                                    value={data.category}
+                                    onChange={(e) => setData('category', e.target.value)}
+                                    className="field-input"
+                                >
+                                    <option value="footwear">Footwear</option>
+                                    <option value="tops">Tops</option>
+                                    <option value="outerwear">Outerwear</option>
+                                    <option value="bottoms">Bottoms</option>
+                                    <option value="accessories">Accessories</option>
+                                </select>
+                                {errors.category && <p className="field-error">{errors.category}</p>}
+                            </div>
+                            <div>
+                                <label htmlFor="name" className="field-label">
+                                    Name
+                                </label>
+                                <input
+                                    id="name"
+                                    type="text"
+                                    value={data.name}
+                                    onChange={(e) => setData('name', e.target.value)}
+                                    className="field-input"
+                                    required
+                                />
+                                {errors.name && <p className="field-error">{errors.name}</p>}
+                            </div>
+                            <div>
+                                <label htmlFor="eyebrow" className="field-label">
+                                    Eyebrow
+                                </label>
+                                <input
+                                    id="eyebrow"
+                                    type="text"
+                                    value={data.eyebrow}
+                                    onChange={(e) => setData('eyebrow', e.target.value)}
+                                    className="field-input"
+                                    required
+                                />
+                                {errors.eyebrow && <p className="field-error">{errors.eyebrow}</p>}
+                            </div>
+                            <div>
+                                <label htmlFor="price_idr" className="field-label">
+                                    Price (IDR)
+                                </label>
+                                <input
+                                    id="price_idr"
+                                    type="number"
+                                    value={data.price_idr}
+                                    onChange={(e) => setData('price_idr', Number(e.target.value))}
+                                    className="field-input"
+                                    required
+                                />
+                                {errors.price_idr && <p className="field-error">{errors.price_idr}</p>}
+                            </div>
+                            <div>
+                                <label htmlFor="sort_order" className="field-label">
+                                    Sort order
+                                </label>
+                                <input
+                                    id="sort_order"
+                                    type="number"
+                                    value={data.sort_order}
+                                    onChange={(e) => setData('sort_order', Number(e.target.value))}
+                                    className="field-input"
+                                />
+                                {errors.sort_order && <p className="field-error">{errors.sort_order}</p>}
                             </div>
                         </div>
-                    </div>
+                    </section>
 
-                    <div className="text-xs">
-                        <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Gallery Images (1 path per line)</label>
-                        <textarea
-                            rows={2}
-                            value={data.gallery_images_text}
-                            onChange={(e) => setData('gallery_images_text', e.target.value)}
-                            className="w-full border border-[#DCDAD5] px-3 py-2 focus:border-[#111111] focus:outline-none"
-                        />
-                        {errors.gallery_images && <p className="mt-1 text-[11px] text-red-700">{errors.gallery_images}</p>}
-
+                    <section className="border-t border-line pt-6">
+                        <h3 className="text-sm font-semibold text-ink">Images</h3>
                         <div className="mt-3">
-                            <label className="mb-1 block text-[10px] uppercase tracking-wider text-[#7A7873]">
-                                Upload additional gallery images
+                            <label htmlFor="primary_image" className="field-label">
+                                Primary image
                             </label>
-                            <input
-                                ref={galleryFileInputRef}
-                                type="file"
-                                multiple
-                                accept="image/jpeg,image/png,image/webp,image/gif"
-                                onChange={handleGalleryFilesChange}
-                                className="block w-full text-[11px] text-[#7A7873] file:mr-3 file:border-0 file:bg-[#111111] file:px-3 file:py-2 file:text-[10px] file:font-medium file:uppercase file:tracking-wider file:text-[#FFFFFF] hover:file:bg-[#1C1C1C]"
-                            />
-                            {data.gallery_image_files.length > 0 && (
-                                <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-[#7A7873]">
-                                    <span>
-                                        {data.gallery_image_files.length} new image{data.gallery_image_files.length === 1 ? '' : 's'} selected · converted to WebP on save
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={clearGalleryFiles}
-                                        className="shrink-0 underline hover:text-[#111111]"
-                                    >
-                                        Clear
-                                    </button>
+                            <div className="flex flex-col gap-3 sm:flex-row">
+                                <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-subtle">
+                                    {primaryPreview || data.primary_image ? (
+                                        <ProductImage
+                                            src={primaryPreview ?? data.primary_image}
+                                            alt="Primary image preview"
+                                            className="h-full w-full object-contain p-1"
+                                        />
+                                    ) : (
+                                        <span className="px-2 text-center text-xs text-muted">No image</span>
+                                    )}
                                 </div>
-                            )}
-                            {errors.gallery_image_files && (
-                                <p className="mt-1 text-[11px] text-red-700">{errors.gallery_image_files}</p>
-                            )}
-                            {galleryFileErrors.map(([key, message]) => (
-                                <p key={key} className="mt-1 text-[11px] text-red-700">{message}</p>
-                            ))}
+
+                                <div className="min-w-0 flex-1 space-y-2.5">
+                                    <input
+                                        id="primary_image"
+                                        type="text"
+                                        value={data.primary_image}
+                                        onChange={(e) => setData('primary_image', e.target.value)}
+                                        placeholder="/images/products/… or /images/kalda/products/…"
+                                        className="field-input"
+                                    />
+                                    {errors.primary_image && <p className="field-error">{errors.primary_image}</p>}
+
+                                    <div>
+                                        <label htmlFor="primary_image_file" className="field-label">
+                                            Upload new image
+                                        </label>
+                                        <input
+                                            id="primary_image_file"
+                                            ref={primaryFileInputRef}
+                                            type="file"
+                                            accept="image/jpeg,image/png,image/webp,image/gif"
+                                            onChange={handlePrimaryFileChange}
+                                            className="block w-full text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-[#2A2A2F]"
+                                        />
+                                        {data.primary_image_file && (
+                                            <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted">
+                                                <span className="truncate">
+                                                    {data.primary_image_file.name} · converted to WebP on save
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={clearPrimaryFile}
+                                                    className="shrink-0 font-medium text-ink underline decoration-line-strong underline-offset-4"
+                                                >
+                                                    Clear
+                                                </button>
+                                            </div>
+                                        )}
+                                        {errors.primary_image_file && (
+                                            <p className="field-error">{errors.primary_image_file}</p>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
-                        {(galleryPaths.length > 0 || galleryPreviews.length > 0) && (
-                            <div className="mt-3 flex flex-wrap gap-2">
-                                {galleryPaths.map((path, index) => (
-                                    <ProductImage
-                                        key={`path-${path}-${index}`}
-                                        src={path}
-                                        alt={`Gallery image ${index + 1}`}
-                                        className="h-14 w-14 border border-[#E5E5E5] bg-[#F5F5F4] object-contain p-0.5"
-                                    />
-                                ))}
-                                {galleryPreviews.map((previewUrl, index) => (
-                                    <ProductImage
-                                        key={`file-${previewUrl}`}
-                                        src={previewUrl}
-                                        alt={`New gallery image ${index + 1}`}
-                                        className="h-14 w-14 border border-[#111111] bg-[#F5F5F4] object-contain p-0.5"
-                                    />
+                        <div className="mt-5">
+                            <label htmlFor="gallery_images_text" className="field-label">
+                                Gallery image paths (one per line)
+                            </label>
+                            <textarea
+                                id="gallery_images_text"
+                                rows={2}
+                                value={data.gallery_images_text}
+                                onChange={(e) => setData('gallery_images_text', e.target.value)}
+                                className="field-input resize-none"
+                            />
+                            {errors.gallery_images && <p className="field-error">{errors.gallery_images}</p>}
+
+                            <div className="mt-3">
+                                <label htmlFor="gallery_image_files" className="field-label">
+                                    Upload additional gallery images
+                                </label>
+                                <input
+                                    id="gallery_image_files"
+                                    ref={galleryFileInputRef}
+                                    type="file"
+                                    multiple
+                                    accept="image/jpeg,image/png,image/webp,image/gif"
+                                    onChange={handleGalleryFilesChange}
+                                    className="block w-full text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-[#2A2A2F]"
+                                />
+                                {data.gallery_image_files.length > 0 && (
+                                    <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted">
+                                        <span>
+                                            {data.gallery_image_files.length} new image
+                                            {data.gallery_image_files.length === 1 ? '' : 's'} selected ·
+                                            converted to WebP on save
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={clearGalleryFiles}
+                                            className="shrink-0 font-medium text-ink underline decoration-line-strong underline-offset-4"
+                                        >
+                                            Clear
+                                        </button>
+                                    </div>
+                                )}
+                                {errors.gallery_image_files && (
+                                    <p className="field-error">{errors.gallery_image_files}</p>
+                                )}
+                                {galleryFileErrors.map(([key, message]) => (
+                                    <p key={key} className="field-error">
+                                        {message}
+                                    </p>
                                 ))}
                             </div>
-                        )}
-                    </div>
 
-                    <div className="text-xs">
-                        <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Description</label>
+                            {(galleryPaths.length > 0 || galleryPreviews.length > 0) && (
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                    {galleryPaths.map((path, index) => (
+                                        <ProductImage
+                                            key={`path-${path}-${index}`}
+                                            src={path}
+                                            alt={`Gallery image ${index + 1}`}
+                                            className="h-14 w-14 rounded-md border border-line bg-subtle object-contain p-0.5"
+                                        />
+                                    ))}
+                                    {galleryPreviews.map((previewUrl, index) => (
+                                        <ProductImage
+                                            key={`file-${previewUrl}`}
+                                            src={previewUrl}
+                                            alt={`New gallery image ${index + 1}`}
+                                            className="h-14 w-14 rounded-md border border-olive bg-subtle object-contain p-0.5"
+                                        />
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </section>
+
+                    <section className="border-t border-line pt-6">
+                        <label htmlFor="description" className="field-label">
+                            Description
+                        </label>
                         <textarea
-                            rows={2}
+                            id="description"
+                            rows={3}
                             value={data.description}
                             onChange={(e) => setData('description', e.target.value)}
-                            className="w-full border border-[#DCDAD5] px-3 py-2 focus:border-[#111111] focus:outline-none"
+                            className="field-input resize-none"
                         />
-                        {errors.description && <p className="mt-1 text-[11px] text-red-700">{errors.description}</p>}
-                    </div>
+                        {errors.description && <p className="field-error">{errors.description}</p>}
 
-                    <div className="flex items-center gap-6 text-xs">
-                        <label className="flex items-center gap-2">
-                            <input
-                                type="checkbox"
-                                checked={data.is_featured_sneaker}
-                                onChange={(e) => setData('is_featured_sneaker', e.target.checked)}
-                                className="accent-[#111111]"
-                            />
-                            Featured Sneaker
-                        </label>
-                        <label className="flex items-center gap-2">
-                            <input
-                                type="checkbox"
-                                checked={data.is_active}
-                                onChange={(e) => setData('is_active', e.target.checked)}
-                                className="accent-[#111111]"
-                            />
-                            Active
-                        </label>
-                    </div>
+                        <div className="mt-4 flex flex-wrap items-center gap-6 text-sm">
+                            <label className="flex items-center gap-2 text-ink">
+                                <input
+                                    type="checkbox"
+                                    checked={data.is_featured_sneaker}
+                                    onChange={(e) => setData('is_featured_sneaker', e.target.checked)}
+                                    className="h-4 w-4 rounded border-line-strong accent-ink"
+                                />
+                                Featured sneaker
+                            </label>
+                            <label className="flex items-center gap-2 text-ink">
+                                <input
+                                    type="checkbox"
+                                    checked={data.is_active}
+                                    onChange={(e) => setData('is_active', e.target.checked)}
+                                    className="h-4 w-4 rounded border-line-strong accent-ink"
+                                />
+                                Active on storefront
+                            </label>
+                        </div>
+                    </section>
 
-                    <div className="border-t border-[#E5E5E5] pt-4">
-                        <div className="flex items-center justify-between mb-2">
-                            <span className="text-[10px] uppercase tracking-[0.14em] text-[#7A7873]">
-                                Size Variants &amp; Stock
-                            </span>
-                            <button
-                                type="button"
-                                onClick={addVariantRow}
-                                className="text-[11px] uppercase tracking-wider underline text-[#111111]"
-                            >
-                                + Add Size
+                    <section className="border-t border-line pt-6">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="text-sm font-semibold text-ink">Sizes and stock</h3>
+                            <button type="button" onClick={addVariantRow} className="btn-secondary px-3 py-1.5 text-xs">
+                                <Plus className="h-3.5 w-3.5" strokeWidth={1.8} />
+                                Add size
                             </button>
                         </div>
 
-                        <div className="space-y-2">
+                        <div className="mt-3 space-y-2">
                             {data.variants.map((variant, idx) => (
-                                <div key={idx} className="flex flex-wrap items-center gap-2 text-xs">
-                                    <input
-                                        type="text"
-                                        placeholder="Size"
-                                        value={variant.size_label}
-                                        onChange={(e) => updateVariantRow(idx, 'size_label', e.target.value)}
-                                        className="w-20 border border-[#DCDAD5] px-2.5 py-1.5"
-                                        required
-                                    />
-                                    <input
-                                        type="number"
-                                        placeholder="Stock"
-                                        min={0}
-                                        value={variant.stock}
-                                        onChange={(e) => updateVariantRow(idx, 'stock', Number(e.target.value))}
-                                        className="w-24 border border-[#DCDAD5] px-2.5 py-1.5"
-                                        required
-                                    />
-                                    <label className="flex items-center gap-1.5 text-[11px] text-[#7A7873]">
+                                <div
+                                    key={idx}
+                                    className="flex flex-wrap items-end gap-2.5 rounded-md border border-line bg-canvas/60 p-2.5"
+                                >
+                                    <div className="w-24">
+                                        <label htmlFor={`size-${idx}`} className="mb-1 block text-[11px] text-muted">
+                                            Size
+                                        </label>
+                                        <input
+                                            id={`size-${idx}`}
+                                            type="text"
+                                            placeholder="40"
+                                            value={variant.size_label}
+                                            onChange={(e) => updateVariantRow(idx, 'size_label', e.target.value)}
+                                            className="field-input px-2.5 py-1.5 text-xs"
+                                            required
+                                        />
+                                    </div>
+                                    <div className="w-28">
+                                        <label htmlFor={`stock-${idx}`} className="mb-1 block text-[11px] text-muted">
+                                            Stock
+                                        </label>
+                                        <input
+                                            id={`stock-${idx}`}
+                                            type="number"
+                                            min={0}
+                                            value={variant.stock}
+                                            onChange={(e) => updateVariantRow(idx, 'stock', Number(e.target.value))}
+                                            className="field-input px-2.5 py-1.5 text-xs"
+                                            required
+                                        />
+                                    </div>
+                                    <label className="flex h-[34px] items-center gap-1.5 pb-0.5 text-xs text-muted">
                                         <input
                                             type="checkbox"
                                             checked={variant.is_available}
                                             onChange={(e) => updateVariantRow(idx, 'is_available', e.target.checked)}
-                                            className="accent-[#111111]"
+                                            className="h-3.5 w-3.5 rounded border-line-strong accent-ink"
                                         />
-                                        Avail
+                                        Available
                                     </label>
                                     <button
                                         type="button"
                                         onClick={() => removeVariantRow(idx)}
-                                        className="ml-auto text-[#7A7873] hover:text-red-700"
+                                        className="ml-auto flex h-[34px] w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-terracotta-soft hover:text-terracotta"
                                         aria-label="Remove size"
                                     >
-                                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.7} />
                                     </button>
                                 </div>
                             ))}
                         </div>
-                        {errors.variants && <p className="mt-1 text-[11px] text-red-700">{errors.variants}</p>}
-                    </div>
+                        {errors.variants && <p className="field-error">{errors.variants}</p>}
+                    </section>
 
-                    <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex items-center justify-end gap-3 border-t border-[#E5E5E5] bg-[#FFFFFF] px-5 py-4 sm:-mx-6 sm:-mb-6 sm:px-6">
-                        <button
-                            type="button"
-                            onClick={closeCreateModal}
-                            disabled={processing}
-                            className="border border-[#DCDAD5] px-4 py-2 text-[11px] uppercase tracking-wider text-[#111111] hover:border-[#111111] disabled:opacity-50"
-                        >
+                    <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex items-center justify-end gap-3 border-t border-line bg-surface px-5 py-4 sm:-mx-6 sm:-mb-6 sm:px-6">
+                        <button type="button" onClick={closeCreateModal} disabled={processing} className="btn-secondary">
                             Cancel
                         </button>
-                        <button
-                            type="submit"
-                            disabled={processing}
-                            className="bg-[#111111] px-5 py-2 text-[11px] font-medium uppercase tracking-[0.14em] text-[#FFFFFF] hover:bg-[#1C1C1C] disabled:opacity-50"
-                        >
+                        <button type="submit" disabled={processing} className="btn-primary">
                             {processing
-                                ? 'Saving...'
+                                ? 'Saving…'
                                 : editingId
-                                  ? 'Save Product Changes'
-                                  : 'Create Product'}
+                                  ? 'Save product'
+                                  : 'Create product'}
                         </button>
                     </div>
                 </form>

@@ -53,7 +53,7 @@ export default function ProductImage({
         return (
             <span
                 aria-label={alt ? `${alt} — image unavailable` : 'Image unavailable'}
-                className={`flex items-center justify-center bg-[#F5F5F4] text-center text-[8px] uppercase tracking-wider text-[#7A7873] ${className}`}
+                className={`flex items-center justify-center bg-subtle text-center text-[10px] text-muted ${className}`}
             >
                 No image
             </span>

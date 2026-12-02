@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminAccountController;
 use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminLookController;
 use App\Http\Controllers\Admin\AdminOrderController;
@@ -26,8 +27,14 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
     Route::get('/login', [AdminAuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AdminAuthController::class, 'login'])->name('login.attempt');
 
+    Route::get('/forgot-password', [AdminAuthController::class, 'showForgotPassword'])->name('password.request');
+    Route::post('/forgot-password', [AdminAuthController::class, 'sendResetLink'])->name('password.email');
+    Route::get('/reset-password/{token}', [AdminAuthController::class, 'showResetPassword'])->name('password.reset');
+    Route::post('/reset-password', [AdminAuthController::class, 'resetPassword'])->name('password.store');
+
     Route::middleware(['admin'])->group(function (): void {
         Route::post('/logout', [AdminAuthController::class, 'logout'])->name('logout');
+        Route::put('/password', [AdminAccountController::class, 'updatePassword'])->name('password.update');
         Route::get('/', fn () => redirect()->route('admin.products.index'))->name('dashboard');
 
         Route::get('/products', [AdminProductController::class, 'index'])->name('products.index');

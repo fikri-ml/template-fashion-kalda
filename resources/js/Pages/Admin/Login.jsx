@@ -1,6 +1,8 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import AdminAuthShell from '../../Components/AdminAuthShell';
 
 export default function Login() {
+    const { flash } = usePage().props;
     const { data, setData, post, processing, errors } = useForm({
         email: '',
         password: '',
@@ -15,84 +17,81 @@ export default function Login() {
     return (
         <>
             <Head title="Admin Login" />
-            <div className="min-h-screen bg-[#F5F5F4] text-[#111111] flex flex-col justify-between p-6 md:p-10">
-                <header className="flex items-center justify-between border-b border-[#E5E5E5] pb-4">
-                    <Link
-                        href="/"
-                        className="font-[family-name:var(--font-display)] text-2xl font-semibold tracking-[0.16em] uppercase"
+            <AdminAuthShell>
+                <p className="text-xs font-medium text-olive">Studio access</p>
+                <h1 className="mt-2 font-[family-name:var(--font-display)] text-2xl font-semibold tracking-[-0.03em] text-ink">
+                    Welcome back
+                </h1>
+                <p className="mt-2 text-sm leading-relaxed text-muted">
+                    Sign in to manage products, editorial looks, and orders.
+                </p>
+
+                {flash?.success && (
+                    <div
+                        className="mt-5 rounded-md border border-olive/20 bg-olive-soft px-4 py-3 text-sm text-olive"
+                        role="status"
                     >
-                        KALDA
-                    </Link>
-                    <Link
-                        href="/"
-                        className="text-xs uppercase tracking-[0.14em] text-[#7A7873] hover:text-[#111111]"
-                    >
-                        ← Back to Storefront
-                    </Link>
-                </header>
+                        {flash.success}
+                    </div>
+                )}
 
-                <div className="mx-auto my-auto w-full max-w-sm border border-[#E5E5E5] bg-[#FFFFFF] p-8">
-                    <p className="text-[10px] uppercase tracking-[0.18em] text-[#7A7873]">
-                        Studio Console
-                    </p>
-                    <h1 className="mt-1 font-[family-name:var(--font-display)] text-3xl font-semibold uppercase tracking-tight">
-                        Admin Sign In
-                    </h1>
+                <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+                    <div>
+                        <label htmlFor="email" className="field-label">
+                            Email
+                        </label>
+                        <input
+                            id="email"
+                            type="email"
+                            value={data.email}
+                            onChange={(e) => setData('email', e.target.value)}
+                            className="field-input"
+                            autoComplete="email"
+                            required
+                            autoFocus
+                        />
+                        {errors.email && <p className="field-error">{errors.email}</p>}
+                    </div>
 
-                    <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-                        <div>
-                            <label className="block text-[11px] uppercase tracking-wider text-[#7A7873] mb-1.5">
-                                Email
-                            </label>
-                            <input
-                                type="email"
-                                value={data.email}
-                                onChange={(e) => setData('email', e.target.value)}
-                                className="w-full border border-[#DCDAD5] bg-[#FFFFFF] px-3.5 py-2.5 text-sm focus:border-[#111111] focus:outline-none"
-                                required
-                                autoFocus
-                            />
-                            {errors.email && <p className="mt-1 text-xs text-red-700">{errors.email}</p>}
-                        </div>
+                    <div>
+                        <label htmlFor="password" className="field-label">
+                            Password
+                        </label>
+                        <input
+                            id="password"
+                            type="password"
+                            value={data.password}
+                            onChange={(e) => setData('password', e.target.value)}
+                            className="field-input"
+                            autoComplete="current-password"
+                            required
+                        />
+                        {errors.password && <p className="field-error">{errors.password}</p>}
+                    </div>
 
-                        <div>
-                            <label className="block text-[11px] uppercase tracking-wider text-[#7A7873] mb-1.5">
-                                Password
-                            </label>
-                            <input
-                                type="password"
-                                value={data.password}
-                                onChange={(e) => setData('password', e.target.value)}
-                                className="w-full border border-[#DCDAD5] bg-[#FFFFFF] px-3.5 py-2.5 text-sm focus:border-[#111111] focus:outline-none"
-                                required
-                            />
-                            {errors.password && <p className="mt-1 text-xs text-red-700">{errors.password}</p>}
-                        </div>
-
-                        <label className="flex items-center gap-2 text-xs text-[#7A7873]">
+                    <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                        <label className="flex items-center gap-2 text-muted">
                             <input
                                 type="checkbox"
                                 checked={data.remember}
                                 onChange={(e) => setData('remember', e.target.checked)}
-                                className="accent-[#111111]"
+                                className="h-4 w-4 rounded border-line-strong accent-ink"
                             />
-                            Keep session active
+                            Keep me signed in
                         </label>
-
-                        <button
-                            type="submit"
-                            disabled={processing}
-                            className="w-full bg-[#111111] py-3.5 text-xs font-medium uppercase tracking-[0.14em] text-[#FFFFFF] hover:bg-[#1C1C1C] disabled:opacity-50"
+                        <Link
+                            href="/admin/forgot-password"
+                            className="font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink"
                         >
-                            {processing ? 'Signing in...' : 'Sign In'}
-                        </button>
-                    </form>
-                </div>
+                            Forgot password?
+                        </Link>
+                    </div>
 
-                <footer className="border-t border-[#E5E5E5] pt-4 text-[11px] uppercase tracking-[0.14em] text-[#7A7873]">
-                    KALDA — Restricted Studio Access
-                </footer>
-            </div>
+                    <button type="submit" disabled={processing} className="btn-primary w-full">
+                        {processing ? 'Signing in…' : 'Sign in'}
+                    </button>
+                </form>
+            </AdminAuthShell>
         </>
     );
 }

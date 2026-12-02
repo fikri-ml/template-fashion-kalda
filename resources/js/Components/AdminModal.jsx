@@ -39,27 +39,23 @@ export default function AdminModal({ open, onClose, title, children, maxWidth = 
             aria-modal="true"
             aria-label={title}
         >
-            <div
-                className="absolute inset-0 bg-[#111111]/40"
-                onClick={handleBackdropClick}
-                aria-hidden="true"
-            />
+            <div className="absolute inset-0 bg-ink/35 backdrop-blur-[2px]" onClick={handleBackdropClick} aria-hidden="true" />
             <div
                 id="admin-modal"
-                className={`relative w-full ${maxWidth} max-h-[90vh] overflow-y-auto border border-[#E5E5E5] bg-[#FFFFFF] shadow-xl`}
+                className={`relative max-h-[90vh] w-full overflow-y-auto rounded-xl border border-line bg-surface shadow-[0_24px_60px_rgba(24,24,27,0.16)] ${maxWidth}`}
             >
-                <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#E5E5E5] bg-[#FFFFFF] px-5 py-4 sm:px-6">
-                    <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold uppercase tracking-[0.08em] text-[#111111] sm:text-2xl">
+                <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-5 py-4 sm:px-6">
+                    <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.02em] text-ink sm:text-xl">
                         {title}
                     </h2>
                     <button
                         type="button"
                         onClick={onClose}
                         disabled={busy}
-                        className="inline-flex items-center justify-center border border-[#DCDAD5] p-1.5 text-[#7A7873] transition-colors hover:border-[#111111] hover:text-[#111111] disabled:cursor-not-allowed disabled:opacity-50"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line-strong text-muted transition-colors hover:border-ink hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
                         aria-label="Close modal"
                     >
-                        <X className="h-4 w-4" strokeWidth={1.5} />
+                        <X className="h-4 w-4" strokeWidth={1.7} />
                     </button>
                 </div>
                 <div className="px-5 py-5 sm:px-6 sm:py-6">{children}</div>

@@ -6,31 +6,79 @@
 
 @theme {
     --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
-    --font-display: 'Barlow Condensed', ui-sans-serif, system-ui, sans-serif;
+    --font-display: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
 
-    --color-studio-canvas: #F5F5F4;
-    --color-studio-surface: #EFEFED;
-    --color-studio-white: #FFFFFF;
-    --color-studio-border: #E5E5E5;
-    --color-studio-stone: #D6D4CF;
-    --color-studio-muted: #7A7873;
-    --color-studio-charcoal: #1C1C1C;
-    --color-studio-ink: #111111;
+    --color-canvas: #FAF9F6;
+    --color-surface: #FFFFFF;
+    --color-subtle: #F3F1EC;
+    --color-line: #E7E5E0;
+    --color-line-strong: #D8D5CE;
+    --color-muted: #6E6D68;
+    --color-ink: #18181B;
+    --color-olive: #5C6B52;
+    --color-olive-soft: #EEF0EA;
+    --color-terracotta: #A85C3F;
+    --color-terracotta-soft: #F7EDE8;
+    --color-slate: #5B6670;
+    --color-slate-soft: #EDF0F2;
 }
 
 @layer base {
     html {
         scroll-behavior: smooth;
-        background-color: #F5F5F4;
-        color: #111111;
+        background-color: var(--color-canvas);
+        color: var(--color-ink);
         font-family: var(--font-sans);
     }
 
     body {
-        background-color: #F5F5F4;
-        color: #111111;
+        background-color: var(--color-canvas);
+        color: var(--color-ink);
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
+    }
+
+    ::selection {
+        background-color: var(--color-ink);
+        color: var(--color-canvas);
+    }
+}
+
+@layer components {
+    .surface-card {
+        @apply rounded-lg border border-line bg-surface;
+    }
+
+    .field-label {
+        @apply mb-1.5 block text-[13px] font-medium text-muted;
+    }
+
+    .field-input {
+        @apply w-full rounded-md border border-line-strong bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-[#A3A19A] transition-colors focus:border-ink focus:outline-none focus:ring-2 focus:ring-ink/5;
+    }
+
+    .field-hint {
+        @apply mt-1.5 text-xs text-muted;
+    }
+
+    .field-error {
+        @apply mt-1.5 text-xs text-[#9B3B2E];
+    }
+
+    .btn-primary {
+        @apply inline-flex items-center justify-center gap-2 rounded-md bg-ink px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-[#2A2A2F] disabled:cursor-not-allowed disabled:opacity-50;
+    }
+
+    .btn-secondary {
+        @apply inline-flex items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50;
+    }
+
+    .btn-quiet {
+        @apply inline-flex items-center gap-1.5 text-sm font-medium text-muted transition-colors hover:text-ink;
+    }
+
+    .badge {
+        @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium leading-none;
     }
 }
 
@@ -42,34 +90,39 @@
 }
 
 .kalda-scrubber::-webkit-slider-runnable-track {
-    height: 1px;
-    background: #DCDAD5;
+    height: 2px;
+    border-radius: 9999px;
+    background: #D8D5CE;
 }
 
 .kalda-scrubber::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
-    width: 28px;
-    height: 10px;
+    width: 18px;
+    height: 18px;
+    border: 3px solid #FFFFFF;
     border-radius: 9999px;
-    background: #111111;
-    margin-top: -4.5px;
+    background: #18181B;
+    box-shadow: 0 1px 4px rgb(24 24 27 / 0.18);
+    margin-top: -8px;
     transition: transform 150ms ease;
 }
 
 .kalda-scrubber::-webkit-slider-thumb:hover {
-    transform: scaleX(1.1);
+    transform: scale(1.12);
 }
 
 .kalda-scrubber::-moz-range-track {
-    height: 1px;
-    background: #DCDAD5;
+    height: 2px;
+    border-radius: 9999px;
+    background: #D8D5CE;
 }
 
 .kalda-scrubber::-moz-range-thumb {
-    width: 28px;
-    height: 10px;
-    border: none;
+    width: 14px;
+    height: 14px;
+    border: 3px solid #FFFFFF;
     border-radius: 9999px;
-    background: #111111;
+    background: #18181B;
+    box-shadow: 0 1px 4px rgb(24 24 27 / 0.18);
 }
