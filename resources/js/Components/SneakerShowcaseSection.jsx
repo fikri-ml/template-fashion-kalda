@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useBagDrawer } from '../Layouts/StorefrontLayout';
 import { formatIdr } from '../utils/formatIdr';
 
@@ -11,6 +11,10 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
     const [activeImageIndex, setActiveImageIndex] = useState(0);
     const [selectedVariantByProduct, setSelectedVariantByProduct] = useState({});
     const [submitting, setSubmitting] = useState(false);
+    const dragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, hasDragged: false });
+    const suppressClickRef = useRef(false);
+    const [dragDelta, setDragDelta] = useState(0);
+    const [isDragging, setIsDragging] = useState(false);
 
     if (!sneakers.length) {
         return null;
@@ -32,6 +36,94 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
         const clamped = (nextIndex + total) % total;
         setActiveIndex(clamped);
         setActiveImageIndex(0);
+    };
+
+    const handleRunwayPointerDown = (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) {
+            return;
+        }
+        dragRef.current = {
+            active: true,
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            hasDragged: false,
+        };
+    };
+
+    const handleRunwayPointerMove = (e) => {
+        const drag = dragRef.current;
+        if (!drag.active || drag.pointerId !== e.pointerId) {
+            return;
+        }
+
+        const dx = e.clientX - drag.startX;
+        const dy = e.clientY - drag.startY;
+        const primaryDelta = dx - dy * 0.55;
+
+        if (!drag.hasDragged) {
+            if (e.pointerType === 'touch') {
+                if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+                    drag.active = false;
+                    setIsDragging(false);
+                    setDragDelta(0);
+                    return;
+                }
+                if (Math.abs(dx) <= 6 || Math.abs(dx) < Math.abs(dy)) {
+                    return;
+                }
+            } else if (Math.hypot(dx, dy) <= 6) {
+                return;
+            }
+
+            drag.hasDragged = true;
+            setIsDragging(true);
+            try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+                // Ignore if pointer capture is unavailable
+            }
+        }
+
+        setDragDelta(Math.max(-180, Math.min(180, primaryDelta)));
+    };
+
+    const handleRunwayPointerEnd = (e) => {
+        const drag = dragRef.current;
+        if (!drag.active || drag.pointerId !== e.pointerId) {
+            return;
+        }
+
+        const dx = e.clientX - drag.startX;
+        const dy = e.clientY - drag.startY;
+        const primaryDelta = dx - dy * 0.55;
+        const wasDragged = drag.hasDragged;
+        drag.active = false;
+        drag.pointerId = null;
+
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+            try {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+            } catch {
+                // Ignore
+            }
+        }
+
+        setIsDragging(false);
+        setDragDelta(0);
+
+        if (wasDragged) {
+            suppressClickRef.current = true;
+            setTimeout(() => {
+                suppressClickRef.current = false;
+            }, 80);
+
+            if (primaryDelta <= -48) {
+                switchSneaker(activeIndex + 1);
+            } else if (primaryDelta >= 48) {
+                switchSneaker(activeIndex - 1);
+            }
+        }
     };
 
     const handleSelectSize = (variant) => {
@@ -107,13 +199,13 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
 
                 {viewMode === 'runway' ? (
                     <div className="flex flex-1 flex-col justify-between gap-10">
-                        <div className="grid w-full max-w-none grid-cols-1 lg:grid-cols-[360px_1fr] items-center gap-8 pl-6 md:pl-10 lg:pl-[max(2.5rem,calc((100vw-1440px)/2+2.5rem))] pr-0">
+                        <div className="grid w-full max-w-none grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] items-center gap-4 pl-6 md:pl-10 lg:pl-[max(2.5rem,calc((100vw-1440px)/2+2.5rem))] pr-0">
                             {/* Left Title & Quick Details */}
                             <div>
                                 <p className="text-[11px] uppercase tracking-[0.16em] text-[#7A7873]">
                                     {pad(activeIndex + 1)} / {pad(total)}
                                 </p>
-                                <h2 className="mt-2 font-[family-name:var(--font-display)] text-5xl md:text-6xl font-bold uppercase tracking-tight leading-[0.94] text-[#111111]">
+                                <h2 className="mt-2.5 font-[family-name:var(--font-display)] text-5xl md:text-6xl font-bold uppercase tracking-[0.06em] leading-[1.04] text-[#111111]">
                                     {activeSneaker.name}
                                 </h2>
                                 <p className="mt-4 text-base font-medium text-[#111111]">
@@ -136,7 +228,15 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                             </div>
 
                             {/* Right-Anchored Quarter-Circle (1/4 Circle) Arc Sneaker Runway */}
-                            <div className="relative h-[480px] sm:h-[540px] lg:h-[580px] w-full overflow-hidden select-none">
+                            <div
+                                onPointerDown={handleRunwayPointerDown}
+                                onPointerMove={handleRunwayPointerMove}
+                                onPointerUp={handleRunwayPointerEnd}
+                                onPointerCancel={handleRunwayPointerEnd}
+                                className={`relative h-[500px] sm:h-[560px] lg:h-[600px] w-full overflow-hidden select-none touch-pan-y ${
+                                    isDragging ? 'cursor-grabbing' : 'cursor-grab'
+                                }`}
+                            >
                                 {sneakers.map((sneaker, index) => {
                                     let delta = index - activeIndex;
                                     if (delta > total / 2) {
@@ -147,29 +247,48 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                     }
 
                                     const isActive = delta === 0;
-                                    const cx = -130;
-                                    const cy = 255;
-                                    const rx = 580;
-                                    const ry = 400;
-                                    const activeAngleDeg = -134;
-                                    const stepAngleDeg = 26;
-
-                                    const angleRad = ((activeAngleDeg + delta * stepAngleDeg) * Math.PI) / 180;
-                                    const x = cx + rx * Math.cos(angleRad);
-                                    const y = cy + ry * Math.sin(angleRad);
-
                                     const absDelta = Math.abs(delta);
+
+                                    const leftPercent =
+                                        delta === 0
+                                            ? 46
+                                            : delta === -1
+                                              ? 25
+                                              : delta === 1
+                                                ? 72
+                                                : delta === -2
+                                                  ? 12
+                                                  : delta === 2
+                                                    ? 93
+                                                    : delta > 0
+                                                      ? 112
+                                                      : -12;
+                                    const y =
+                                        delta === 0
+                                            ? -95
+                                            : delta === -1
+                                              ? 45
+                                              : delta === 1
+                                                ? -165
+                                                : delta === -2
+                                                  ? 210
+                                                  : delta === 2
+                                                    ? -175
+                                                    : delta > 0
+                                                      ? -180
+                                                      : 250;
+
                                     const scale =
                                         delta === 0
                                             ? 1.12
                                             : delta === -1
                                               ? 0.78
                                               : delta === 1
-                                                ? 0.7
-                                                : delta === 2
+                                                ? 0.68
+                                                : delta === -2
                                                   ? 0.48
-                                                  : delta === -2
-                                                    ? 0.42
+                                                  : delta === 2
+                                                    ? 0.44
                                                     : 0.28;
                                     const opacity =
                                         delta === 0
@@ -177,22 +296,22 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                             : delta === -1
                                               ? 0.94
                                               : delta === 1
-                                                ? 0.9
-                                                : delta === 2
-                                                  ? 0.72
-                                                  : delta === -2
-                                                    ? 0.18
+                                                ? 0.92
+                                                : delta === -2
+                                                  ? 0.8
+                                                  : delta === 2
+                                                    ? 0.78
                                                     : 0;
                                     const rotateDeg =
                                         delta === 0
                                             ? 0
                                             : delta === -1
-                                              ? -6
+                                              ? -7
                                               : delta === 1
                                                 ? 5
                                                 : delta === 2
-                                                  ? 9
-                                                  : -10;
+                                                  ? 10
+                                                  : -12;
                                     const zIndex =
                                         delta === 0
                                             ? 50
@@ -206,29 +325,42 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                                     ? 20
                                                     : 5;
 
+                                    const liveX = dragDelta * (isActive ? 0.7 : 0.5);
+                                    const liveY = -dragDelta * (isActive ? 0.35 : 0.25);
+
                                     return (
                                         <button
                                             key={sneaker.id}
                                             type="button"
                                             disabled={absDelta > 2}
-                                            onClick={() =>
-                                                isActive ? setViewMode('detail') : switchSneaker(index)
-                                            }
+                                            onClick={() => {
+                                                if (suppressClickRef.current) {
+                                                    return;
+                                                }
+                                                if (isActive) {
+                                                    setViewMode('detail');
+                                                } else {
+                                                    switchSneaker(index);
+                                                }
+                                            }}
                                             aria-label={sneaker.name}
                                             style={{
-                                                transform: `translate(50%, -50%) translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)}) rotate(${rotateDeg}deg)`,
+                                                left: `${leftPercent}%`,
+                                                transform: `translate(-50%, -50%) translate3d(${liveX.toFixed(1)}px, ${(y + liveY).toFixed(1)}px, 0) scale(${scale.toFixed(3)}) rotate(${rotateDeg}deg)`,
                                                 opacity,
                                                 zIndex,
                                                 pointerEvents: absDelta > 2 ? 'none' : 'auto',
-                                                transition:
-                                                    'transform 540ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease',
+                                                transition: isDragging
+                                                    ? 'none'
+                                                    : 'left 540ms cubic-bezier(0.22, 1, 0.36, 1), transform 540ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease',
                                             }}
-                                            className="group absolute right-0 top-1/2 w-72 sm:w-[340px] md:w-[390px] lg:w-[430px] bg-transparent focus:outline-none"
+                                            className="group absolute top-1/2 w-72 sm:w-[340px] md:w-[390px] lg:w-[430px] bg-transparent focus:outline-none"
                                         >
                                             <div className="relative aspect-[2/1] w-full bg-transparent flex flex-col items-center justify-center">
                                                 <img
                                                     src={sneaker.primary_image}
                                                     alt={sneaker.name}
+                                                    draggable={false}
                                                     className="relative z-10 h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.04]"
                                                 />
                                                 <div
@@ -404,7 +536,7 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                 <p className="text-[11px] uppercase tracking-[0.16em] text-[#7A7873]">
                                     {activeSneaker.eyebrow}
                                 </p>
-                                <h2 className="mt-2 font-[family-name:var(--font-display)] text-4xl md:text-5xl font-bold uppercase tracking-tight leading-[0.95] text-[#111111]">
+                                <h2 className="mt-2 font-[family-name:var(--font-display)] text-4xl md:text-5xl font-bold uppercase tracking-[0.06em] leading-[1.04] text-[#111111]">
                                     {activeSneaker.name}
                                 </h2>
                                 <p className="mt-3 text-lg font-medium text-[#111111]">

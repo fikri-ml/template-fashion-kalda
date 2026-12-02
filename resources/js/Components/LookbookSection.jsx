@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { ArrowLeft, ArrowRight, Plus, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useBagDrawer } from '../Layouts/StorefrontLayout';
 import { formatIdr } from '../utils/formatIdr';
 
@@ -12,6 +12,10 @@ export default function LookbookSection({ looks = [] }) {
     const [selectedVariants, setSelectedVariants] = useState({});
     const [submittingOutfit, setSubmittingOutfit] = useState(false);
     const [submittingItemId, setSubmittingItemId] = useState(null);
+    const dragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, hasDragged: false });
+    const suppressClickRef = useRef(false);
+    const [dragOffsetPx, setDragOffsetPx] = useState(0);
+    const [isDragging, setIsDragging] = useState(false);
 
     if (!looks.length) {
         return null;
@@ -59,11 +63,95 @@ export default function LookbookSection({ looks = [] }) {
     };
 
     const handleSelectLookCard = (index) => {
+        if (suppressClickRef.current) {
+            return;
+        }
         if (index === activeIndex) {
             setViewMode('single');
             setHighlightedProductId(null);
         } else {
             goToLook(index);
+        }
+    };
+
+    const handleStagePointerDown = (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) {
+            return;
+        }
+        dragRef.current = {
+            active: true,
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            hasDragged: false,
+        };
+    };
+
+    const handleStagePointerMove = (e) => {
+        const drag = dragRef.current;
+        if (!drag.active || drag.pointerId !== e.pointerId) {
+            return;
+        }
+
+        const dx = e.clientX - drag.startX;
+        const dy = e.clientY - drag.startY;
+
+        if (!drag.hasDragged) {
+            if (e.pointerType === 'touch' && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+                drag.active = false;
+                setIsDragging(false);
+                setDragOffsetPx(0);
+                return;
+            }
+            if (Math.abs(dx) > 6 && Math.abs(dx) >= Math.abs(dy)) {
+                drag.hasDragged = true;
+                setIsDragging(true);
+                try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                    // Ignore if pointer capture is unavailable
+                }
+            } else {
+                return;
+            }
+        }
+
+        setDragOffsetPx(Math.max(-180, Math.min(180, dx)));
+    };
+
+    const handleStagePointerEnd = (e) => {
+        const drag = dragRef.current;
+        if (!drag.active || drag.pointerId !== e.pointerId) {
+            return;
+        }
+
+        const dx = e.clientX - drag.startX;
+        const wasDragged = drag.hasDragged;
+        drag.active = false;
+        drag.pointerId = null;
+
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+            try {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+            } catch {
+                // Ignore
+            }
+        }
+
+        setIsDragging(false);
+        setDragOffsetPx(0);
+
+        if (wasDragged) {
+            suppressClickRef.current = true;
+            setTimeout(() => {
+                suppressClickRef.current = false;
+            }, 80);
+
+            if (dx <= -48) {
+                goToLook(activeIndex + 1);
+            } else if (dx >= 48) {
+                goToLook(activeIndex - 1);
+            }
         }
     };
 
@@ -150,7 +238,15 @@ export default function LookbookSection({ looks = [] }) {
                             </div>
 
                             {/* Orbital 6-Look Cutout Carousel Stage */}
-                            <div className="relative mt-2 mb-0 flex-1 w-full min-h-[500px] sm:min-h-[560px] lg:min-h-[640px] xl:min-h-[680px] overflow-hidden select-none">
+                            <div
+                                onPointerDown={handleStagePointerDown}
+                                onPointerMove={handleStagePointerMove}
+                                onPointerUp={handleStagePointerEnd}
+                                onPointerCancel={handleStagePointerEnd}
+                                className={`relative mt-2 mb-0 flex-1 w-full min-h-[500px] sm:min-h-[560px] lg:min-h-[640px] xl:min-h-[680px] overflow-hidden select-none touch-pan-y ${
+                                    isDragging ? 'cursor-grabbing' : 'cursor-grab'
+                                }`}
+                            >
                                 {looks.map((look, index) => {
                                     let delta = index - activeIndex;
                                     if (delta > totalLooks / 2) {
@@ -226,13 +322,14 @@ export default function LookbookSection({ looks = [] }) {
                                             aria-label={`Look ${look.code} — ${look.title}`}
                                             style={{
                                                 left: `${leftPercent}%`,
-                                                transform: `translate(-50%, -50%) translate3d(0, ${y}px, 0) scale(${scale.toFixed(3)})`,
+                                                transform: `translate(-50%, -50%) translate3d(${(dragOffsetPx * (isActive ? 0.85 : 0.65)).toFixed(1)}px, ${y}px, 0) scale(${scale.toFixed(3)})`,
                                                 opacity,
                                                 filter: blurPx > 0 ? `blur(${blurPx}px)` : 'none',
                                                 zIndex,
                                                 pointerEvents: absDelta > 2 ? 'none' : 'auto',
-                                                transition:
-                                                    'left 520ms cubic-bezier(0.22, 1, 0.36, 1), transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease, filter 420ms ease',
+                                                transition: isDragging
+                                                    ? 'none'
+                                                    : 'left 520ms cubic-bezier(0.22, 1, 0.36, 1), transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease, filter 420ms ease',
                                             }}
                                             className="group absolute top-1/2 h-[460px] sm:h-[520px] lg:h-[590px] xl:h-[630px] aspect-[2/3] focus:outline-none"
                                         >
@@ -240,6 +337,7 @@ export default function LookbookSection({ looks = [] }) {
                                                 <img
                                                     src={look.hero_image}
                                                     alt={`Look ${look.code} ${look.title}`}
+                                                    draggable={false}
                                                     className="relative z-10 h-full w-full object-contain"
                                                 />
 

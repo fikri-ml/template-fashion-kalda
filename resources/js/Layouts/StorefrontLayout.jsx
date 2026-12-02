@@ -25,7 +25,7 @@ export default function StorefrontLayout({ children }) {
         >
             <div className="min-h-screen bg-[#F5F5F4] text-[#111111] flex flex-col">
                 <header className="sticky top-0 z-40 bg-[#F5F5F4]/95 backdrop-blur-sm border-b border-[#E5E5E5]">
-                    <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between px-6 md:px-10">
+                    <div className="ml-10 flex h-14 max-w-[1440px] items-center justify-between px-0 md:px-0">
                         <Link
                             href="/"
                             className="font-[family-name:var(--font-display)] text-2xl font-semibold tracking-[0.16em] uppercase text-[#111111]"
@@ -45,7 +45,7 @@ export default function StorefrontLayout({ children }) {
                         <button
                             type="button"
                             onClick={() => setIsBagOpen(true)}
-                            className="flex items-center gap-2 border border-[#DCDAD5] bg-[#FFFFFF] px-3.5 py-1.5 text-xs font-medium uppercase tracking-[0.12em] text-[#111111] transition-colors hover:border-[#111111]"
+                            className=" flex items-center gap-2 border border-[#DCDAD5] bg-[#FFFFFF] px-3.5 py-1.5 text-xs font-medium uppercase tracking-[0.12em] text-[#111111] transition-colors hover:border-[#111111]"
                         >
                             <span>Bag</span>
                             <span className="text-[#7A7873]">({bagCount})</span>
