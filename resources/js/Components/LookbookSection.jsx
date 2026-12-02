@@ -113,13 +113,13 @@ export default function LookbookSection({ looks = [] }) {
 
     return (
         <section id="lookbook" className="overflow-x-clip border-b border-[#E5E5E5] bg-[#F5F5F4]">
-            <div className="mx-auto grid max-w-[1440px] grid-cols-1 lg:grid-cols-[1fr_380px]">
+            <div className="grid w-full grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px]">
                 {/* Left Editorial Stage */}
-                <div className="relative flex flex-col justify-between bg-[#F5F5F4] px-6 py-8 md:px-10 md:py-10 min-h-[640px] lg:min-h-[720px] overflow-x-clip">
+                <div className="relative flex flex-col justify-between bg-[#F5F5F4] py-6 md:py-8 min-h-[680px] lg:min-h-[780px] xl:min-h-[840px] overflow-x-clip">
                     {viewMode === 'lineup' ? (
                         <>
                             {/* Lineup Header */}
-                            <div className="flex flex-wrap items-end justify-between gap-4">
+                            <div className="flex flex-wrap items-end justify-between gap-4 px-6 md:px-10">
                                 <div>
                                     <h1 className="font-[family-name:var(--font-display)] text-4xl md:text-5xl font-semibold tracking-tight text-[#111111]">
                                         Try the Look.
@@ -150,7 +150,7 @@ export default function LookbookSection({ looks = [] }) {
                             </div>
 
                             {/* Orbital 6-Look Cutout Carousel Stage */}
-                            <div className="relative my-4 -mx-6 md:-mx-10 h-[440px] sm:h-[480px] overflow-hidden select-none">
+                            <div className="relative mt-2 mb-0 flex-1 w-full min-h-[500px] sm:min-h-[560px] lg:min-h-[640px] xl:min-h-[680px] overflow-hidden select-none">
                                 {looks.map((look, index) => {
                                     let delta = index - activeIndex;
                                     if (delta > totalLooks / 2) {
@@ -162,46 +162,60 @@ export default function LookbookSection({ looks = [] }) {
 
                                     const absDelta = Math.abs(delta);
                                     const isActive = delta === 0;
-                                    const stepAngleDeg = 34;
-                                    const angleRad = ((delta * stepAngleDeg) * Math.PI) / 180;
-                                    const rx = 470;
-                                    const centerOffsetX = 28;
 
-                                    const x = centerOffsetX + Math.sin(angleRad) * rx;
-                                    const y = (1 - Math.cos(angleRad)) * -42;
+                                    const leftPercent =
+                                        delta === 0
+                                            ? 50
+                                            : delta === -1
+                                                ? 27.5
+                                                : delta === 1
+                                                    ? 72.5
+                                                    : delta === -2
+                                                        ? 7
+                                                        : delta === 2
+                                                            ? 93
+                                                            : 50;
+                                    const y =
+                                        delta === 0
+                                            ? 0
+                                            : absDelta === 1
+                                                ? -14
+                                                : absDelta === 2
+                                                    ? -28
+                                                    : -36;
 
                                     const scale =
                                         delta === 0
-                                            ? 1.02
+                                            ? 1.06
                                             : absDelta === 1
-                                              ? 0.82
-                                              : absDelta === 2
-                                                ? 0.64
-                                                : 0.45;
+                                                ? 0.86
+                                                : absDelta === 2
+                                                    ? 0.74
+                                                    : 0.5;
                                     const opacity =
                                         delta === 0
                                             ? 1
                                             : absDelta === 1
-                                              ? 0.82
-                                              : absDelta === 2
-                                                ? 0.5
-                                                : 0;
+                                                ? 0.92
+                                                : absDelta === 2
+                                                    ? 0.82
+                                                    : 0;
                                     const blurPx =
                                         delta === 0
                                             ? 0
                                             : absDelta === 1
-                                              ? 0.8
-                                              : absDelta === 2
-                                                ? 2.0
-                                                : 3.0;
+                                                ? 0.6
+                                                : absDelta === 2
+                                                    ? 1.6
+                                                    : 2.8;
                                     const zIndex =
                                         delta === 0
                                             ? 50
                                             : absDelta === 1
-                                              ? 30
-                                              : absDelta === 2
-                                                ? 15
-                                                : 5;
+                                                ? 30
+                                                : absDelta === 2
+                                                    ? 15
+                                                    : 5;
 
                                     return (
                                         <button
@@ -211,33 +225,26 @@ export default function LookbookSection({ looks = [] }) {
                                             onClick={() => handleSelectLookCard(index)}
                                             aria-label={`Look ${look.code} — ${look.title}`}
                                             style={{
-                                                transform: `translate(-50%, -50%) translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`,
+                                                left: `${leftPercent}%`,
+                                                transform: `translate(-50%, -50%) translate3d(0, ${y}px, 0) scale(${scale.toFixed(3)})`,
                                                 opacity,
                                                 filter: blurPx > 0 ? `blur(${blurPx}px)` : 'none',
                                                 zIndex,
                                                 pointerEvents: absDelta > 2 ? 'none' : 'auto',
                                                 transition:
-                                                    'transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease, filter 420ms ease',
+                                                    'left 520ms cubic-bezier(0.22, 1, 0.36, 1), transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease, filter 420ms ease',
                                             }}
-                                            className="group absolute left-1/2 top-1/2 w-56 sm:w-64 md:w-72 focus:outline-none"
+                                            className="group absolute top-1/2 h-[460px] sm:h-[520px] lg:h-[590px] xl:h-[630px] aspect-[2/3] focus:outline-none"
                                         >
-                                            <div className="relative aspect-[2/3] w-full bg-transparent flex flex-col items-center justify-end">
+                                            <div className="relative h-full w-full bg-transparent flex flex-col items-center justify-end">
                                                 <img
                                                     src={look.hero_image}
                                                     alt={`Look ${look.code} ${look.title}`}
                                                     className="relative z-10 h-full w-full object-contain"
                                                 />
-                                                <div
-                                                    aria-hidden="true"
-                                                    className={`pointer-events-none mx-auto -mt-7 rounded-full transition-all duration-300 ${
-                                                        isActive
-                                                            ? 'h-4 w-[56%] bg-[#111111]/20 blur-md'
-                                                            : 'h-3 w-[48%] bg-[#111111]/12 blur-[6px]'
-                                                    }`}
-                                                />
 
                                                 {isActive && (
-                                                    <span className="absolute right-3 top-1/2 z-20 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full border border-[#DCDAD5] bg-[#FFFFFF]/90 text-[10px] font-medium uppercase tracking-[0.14em] text-[#111111] transition-transform group-hover:scale-105">
+                                                    <span className="absolute right-2 sm:right-3 top-[48%] z-20 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full border border-[#DCDAD5] bg-[#FFFFFF]/90 text-[10px] font-medium uppercase tracking-[0.14em] text-[#111111] transition-transform group-hover:scale-105">
                                                         View
                                                     </span>
                                                 )}
@@ -248,7 +255,7 @@ export default function LookbookSection({ looks = [] }) {
                             </div>
 
                             {/* Bottom Numbered Navigation */}
-                            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E5E5E5] pt-4">
+                            <div className="mx-6 md:mx-10 flex flex-wrap items-center justify-between gap-4 border-t border-[#E5E5E5] pt-3">
                                 <div className="flex items-center gap-1.5 sm:gap-2">
                                     {looks.map((look, index) => {
                                         const isActive = index === activeIndex;
@@ -257,11 +264,10 @@ export default function LookbookSection({ looks = [] }) {
                                                 key={look.id}
                                                 type="button"
                                                 onClick={() => goToLook(index)}
-                                                className={`px-2 py-1 text-xs font-medium tracking-wider transition-colors ${
-                                                    isActive
+                                                className={`px-2 py-1 text-xs font-medium tracking-wider transition-colors ${isActive
                                                         ? 'border-b border-[#111111] text-[#111111]'
                                                         : 'text-[#7A7873] hover:text-[#111111]'
-                                                }`}
+                                                    }`}
                                             >
                                                 {look.code}
                                             </button>
@@ -284,7 +290,7 @@ export default function LookbookSection({ looks = [] }) {
                     ) : (
                         <>
                             {/* Single Look Mode Header */}
-                            <div className="flex items-start justify-between gap-4">
+                            <div className="flex items-start justify-between gap-4 px-6 md:px-10">
                                 <div>
                                     <p className="text-[10px] uppercase tracking-[0.18em] text-[#7A7873]">
                                         LOOK {activeLook.code}
@@ -308,16 +314,12 @@ export default function LookbookSection({ looks = [] }) {
                             </div>
 
                             {/* Single Look Interactive Hotspot Stage */}
-                            <div className="relative my-4 flex flex-1 items-center justify-center">
+                            <div className="relative my-4 flex flex-1 items-center justify-center px-6 md:px-10">
                                 <div className="relative aspect-[2/3] w-full max-w-[360px] bg-transparent">
                                     <img
                                         src={activeLook.hero_image}
                                         alt={`Look ${activeLook.code} ${activeLook.title}`}
                                         className="relative z-10 h-full w-full object-contain"
-                                    />
-                                    <div
-                                        aria-hidden="true"
-                                        className="pointer-events-none mx-auto -mt-8 h-4 w-[58%] rounded-full bg-[#111111]/20 blur-md"
                                     />
 
                                     {items.map((lookItem) => {
@@ -342,16 +344,14 @@ export default function LookbookSection({ looks = [] }) {
                                                         )
                                                     }
                                                     aria-label={`Highlight ${lookItem.product?.name ?? 'piece'}`}
-                                                    className={`flex h-6 w-6 items-center justify-center rounded-full border transition-transform ${
-                                                        isHighlighted
+                                                    className={`flex h-6 w-6 items-center justify-center rounded-full border transition-transform ${isHighlighted
                                                             ? 'scale-125 border-[#111111] bg-[#111111]'
                                                             : 'border-[#111111]/40 bg-[#FFFFFF]/90 hover:scale-110'
-                                                    }`}
+                                                        }`}
                                                 >
                                                     <span
-                                                        className={`h-2 w-2 rounded-full ${
-                                                            isHighlighted ? 'bg-[#FFFFFF]' : 'bg-[#111111]'
-                                                        }`}
+                                                        className={`h-2 w-2 rounded-full ${isHighlighted ? 'bg-[#FFFFFF]' : 'bg-[#111111]'
+                                                            }`}
                                                     />
                                                 </button>
 
@@ -372,7 +372,7 @@ export default function LookbookSection({ looks = [] }) {
                             </div>
 
                             {/* Single Look Footer Caption */}
-                            <div className="flex items-center justify-between border-t border-[#E5E5E5] pt-4">
+                            <div className="mx-6 md:mx-10 flex items-center justify-between border-t border-[#E5E5E5] pt-4">
                                 <button
                                     type="button"
                                     onClick={() => goToLook(activeIndex - 1)}
@@ -423,9 +423,8 @@ export default function LookbookSection({ looks = [] }) {
                                         key={lookItem.id}
                                         onMouseEnter={() => setHighlightedProductId(product.id)}
                                         onMouseLeave={() => setHighlightedProductId(null)}
-                                        className={`flex gap-4 px-6 py-4 transition-colors ${
-                                            isHighlighted ? 'bg-[#F5F5F4]' : 'bg-[#FFFFFF]'
-                                        }`}
+                                        className={`flex gap-4 px-6 py-4 transition-colors ${isHighlighted ? 'bg-[#F5F5F4]' : 'bg-[#FFFFFF]'
+                                            }`}
                                     >
                                         <div className="h-20 w-16 shrink-0 border border-[#E5E5E5] bg-[#EFEFED] flex items-center justify-center overflow-hidden">
                                             <img

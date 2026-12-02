@@ -62,9 +62,12 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
     };
 
     return (
-        <section id="sneakers" className="overflow-x-clip bg-[#FFFFFF] border-b border-[#E5E5E5] py-12 md:py-16">
+        <section
+            id="sneakers"
+            className="relative overflow-hidden bg-[#FFFFFF] border-b border-[#E5E5E5] py-14 md:py-20 min-h-[760px] lg:min-h-[840px] flex flex-col justify-between scroll-mt-14"
+        >
             {/* Top Bar */}
-            <div className="mx-auto max-w-[1440px] px-6 md:px-10">
+            <div className="mx-auto w-full max-w-[1440px] px-6 md:px-10">
                 <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E5E5] pb-4 mb-8">
                     <div className="flex items-center gap-4">
                         <span className="text-[10px] uppercase tracking-[0.18em] text-[#7A7873]">
@@ -103,7 +106,7 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
             </div>
 
                 {viewMode === 'runway' ? (
-                    <div className="flex flex-col justify-between gap-10">
+                    <div className="flex flex-1 flex-col justify-between gap-10">
                         <div className="grid w-full max-w-none grid-cols-1 lg:grid-cols-[360px_1fr] items-center gap-8 pl-6 md:pl-10 lg:pl-[max(2.5rem,calc((100vw-1440px)/2+2.5rem))] pr-0">
                             {/* Left Title & Quick Details */}
                             <div>
@@ -133,7 +136,7 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                             </div>
 
                             {/* Right-Anchored Quarter-Circle (1/4 Circle) Arc Sneaker Runway */}
-                            <div className="relative h-[450px] sm:h-[500px] w-full overflow-hidden select-none">
+                            <div className="relative h-[480px] sm:h-[540px] lg:h-[580px] w-full overflow-hidden select-none">
                                 {sneakers.map((sneaker, index) => {
                                     let delta = index - activeIndex;
                                     if (delta > total / 2) {
@@ -144,10 +147,10 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                     }
 
                                     const isActive = delta === 0;
-                                    const cx = -75;
-                                    const cy = 315;
-                                    const rx = 540;
-                                    const ry = 380;
+                                    const cx = -130;
+                                    const cy = 255;
+                                    const rx = 580;
+                                    const ry = 400;
                                     const activeAngleDeg = -134;
                                     const stepAngleDeg = 26;
 
@@ -158,15 +161,15 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                     const absDelta = Math.abs(delta);
                                     const scale =
                                         delta === 0
-                                            ? 1.06
+                                            ? 1.12
                                             : delta === -1
-                                              ? 0.74
+                                              ? 0.78
                                               : delta === 1
-                                                ? 0.66
+                                                ? 0.7
                                                 : delta === 2
-                                                  ? 0.44
+                                                  ? 0.48
                                                   : delta === -2
-                                                    ? 0.4
+                                                    ? 0.42
                                                     : 0.28;
                                     const opacity =
                                         delta === 0
@@ -220,7 +223,7 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                                 transition:
                                                     'transform 540ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease',
                                             }}
-                                            className="group absolute right-0 top-1/2 w-64 sm:w-80 md:w-[340px] bg-transparent focus:outline-none"
+                                            className="group absolute right-0 top-1/2 w-72 sm:w-[340px] md:w-[390px] lg:w-[430px] bg-transparent focus:outline-none"
                                         >
                                             <div className="relative aspect-[2/1] w-full bg-transparent flex flex-col items-center justify-center">
                                                 <img
@@ -274,38 +277,49 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                 </button>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-[10px] uppercase tracking-[0.16em] text-[#7A7873] mr-1">
-                                    Size
-                                </span>
-                                {variants.map((variant) => {
-                                    const outOfStock = !variant.is_available || variant.stock <= 0;
-                                    const isSelected = selectedVariantId === variant.id;
+                            <div className="flex flex-wrap items-end gap-4">
+                                <div>
+                                    <div className="flex items-center justify-between mb-2">
+                                        <span className="text-[10px] uppercase tracking-[0.16em] text-[#7A7873]">
+                                            Size (EU)
+                                        </span>
+                                        {selectedVariant && (
+                                            <span className="text-[10px] text-[#7A7873]">
+                                                {selectedVariant.stock} left
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="grid grid-cols-4 border-t border-l border-[#DCDAD5] bg-[#FFFFFF]">
+                                        {variants.map((variant) => {
+                                            const outOfStock = !variant.is_available || variant.stock <= 0;
+                                            const isSelected = selectedVariantId === variant.id;
 
-                                    return (
-                                        <button
-                                            key={variant.id}
-                                            type="button"
-                                            disabled={outOfStock}
-                                            onClick={() => handleSelectSize(variant)}
-                                            className={`h-9 min-w-[44px] px-2.5 text-xs font-medium border transition-colors ${
-                                                outOfStock
-                                                    ? 'border-[#E5E5E5] text-[#D6D4CF] line-through cursor-not-allowed'
-                                                    : isSelected
-                                                      ? 'border-[#111111] bg-[#111111] text-[#FFFFFF]'
-                                                      : 'border-[#DCDAD5] bg-[#FFFFFF] text-[#111111] hover:border-[#111111]'
-                                            }`}
-                                        >
-                                            {variant.size_label}
-                                        </button>
-                                    );
-                                })}
+                                            return (
+                                                <button
+                                                    key={variant.id}
+                                                    type="button"
+                                                    disabled={outOfStock}
+                                                    onClick={() => handleSelectSize(variant)}
+                                                    className={`h-9 w-12 text-xs font-medium border-r border-b border-[#DCDAD5] transition-colors ${
+                                                        outOfStock
+                                                            ? 'bg-[#F5F5F4] text-[#D6D4CF] line-through cursor-not-allowed'
+                                                            : isSelected
+                                                              ? 'bg-[#111111] text-[#FFFFFF]'
+                                                              : 'bg-[#FFFFFF] text-[#111111] hover:bg-[#F5F5F4]'
+                                                    }`}
+                                                >
+                                                    {variant.size_label}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
 
                                 <button
                                     type="button"
                                     disabled={!selectedVariant || submitting}
                                     onClick={handleAddToBag}
-                                    className={`ml-1 h-9 px-5 text-xs font-medium uppercase tracking-[0.12em] transition-colors ${
+                                    className={`h-[73px] px-6 text-xs font-medium uppercase tracking-[0.12em] transition-colors ${
                                         selectedVariant
                                             ? 'bg-[#111111] text-[#FFFFFF] hover:bg-[#1C1C1C]'
                                             : 'border border-[#DCDAD5] bg-[#F5F5F4] text-[#7A7873] cursor-not-allowed'

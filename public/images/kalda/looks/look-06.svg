@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="50 75 500 750" width="500" height="750">
   <defs>
     <radialGradient id="studioFloor06" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#111111" stop-opacity="0.26" />
-      <stop offset="55%" stop-color="#111111" stop-opacity="0.10" />
+      <stop offset="0%" stop-color="#111111" stop-opacity="0.22" />
+      <stop offset="55%" stop-color="#111111" stop-opacity="0.08" />
       <stop offset="100%" stop-color="#111111" stop-opacity="0" />
     </radialGradient>
   </defs>
 
-  <ellipse cx="300" cy="808" rx="125" ry="16" fill="url(#studioFloor06)" />
+  <ellipse cx="300" cy="804" rx="118" ry="13" fill="url(#studioFloor06)" />
 
   <!-- Minimalist Model Head & Neck -->
   <ellipse cx="300" cy="138" rx="28" ry="34" fill="#D6D4CF" />
