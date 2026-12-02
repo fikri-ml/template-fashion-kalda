@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Plus, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useBagDrawer } from '../Layouts/StorefrontLayout';
 import { formatIdr } from '../utils/formatIdr';
+import ProductImage from './ProductImage';
 
 export default function LookbookSection({ looks = [] }) {
     const { openBag } = useBagDrawer();
@@ -428,7 +429,7 @@ export default function LookbookSection({ looks = [] }) {
                                         }`}
                                     >
                                         <div className="h-20 w-16 shrink-0 border border-[#E5E5E5] bg-[#EFEFED] flex items-center justify-center overflow-hidden">
-                                            <img
+                                            <ProductImage
                                                 src={product.primary_image}
                                                 alt={product.name}
                                                 className="h-full w-full object-contain p-1"

@@ -1,6 +1,7 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import AdminModal from '../../Components/AdminModal';
 import AdminLayout from '../../Layouts/AdminLayout';
 
 const emptyLook = (products) => {
@@ -29,14 +30,29 @@ const emptyLook = (products) => {
 
 export default function Looks({ looks = [], products = [] }) {
     const [editingId, setEditingId] = useState(null);
-    const { data, setData, processing, errors } = useForm(emptyLook(products));
+    const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+    const { data, setData, post, put, processing, errors, reset, clearErrors } = useForm(emptyLook(products));
 
     const startCreate = () => {
         setEditingId(null);
+        clearErrors();
+        reset();
         setData(emptyLook(products));
     };
 
+    const openCreateModal = () => {
+        startCreate();
+        setIsCreateModalOpen(true);
+    };
+
+    const closeCreateModal = () => {
+        if (processing) return;
+        setIsCreateModalOpen(false);
+        startCreate();
+    };
+
     const startEdit = (look) => {
+        clearErrors();
         setEditingId(look.id);
         setData({
             code: look.code,
@@ -54,20 +70,27 @@ export default function Looks({ looks = [], products = [] }) {
                 sort_order: item.sort_order ?? 1,
             })),
         });
+        setIsCreateModalOpen(true);
     };
 
     const handleSubmit = (e) => {
         e.preventDefault();
+
+        const options = {
+            preserveScroll: true,
+            onSuccess: () => {
+                setIsCreateModalOpen(false);
+                startCreate();
+            },
+            onError: () => {
+                document.getElementById('admin-modal')?.scrollTo({ top: 0, behavior: 'smooth' });
+            },
+        };
+
         if (editingId) {
-            router.put(`/admin/looks/${editingId}`, data, {
-                preserveScroll: true,
-                onSuccess: () => startCreate(),
-            });
+            put(`/admin/looks/${editingId}`, options);
         } else {
-            router.post('/admin/looks', data, {
-                preserveScroll: true,
-                onSuccess: () => startCreate(),
-            });
+            post('/admin/looks', options);
         }
     };
 
@@ -120,89 +143,93 @@ export default function Looks({ looks = [], products = [] }) {
         );
     };
 
+    const errorMessages = Object.values(errors).filter(Boolean);
+
     return (
         <AdminLayout title="Editorial Looks">
             <Head title="Admin Looks" />
 
-            <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-8 items-start">
-                <div className="border border-[#E5E5E5] bg-[#FFFFFF]">
-                    <div className="flex items-center justify-between border-b border-[#E5E5E5] px-5 py-4">
-                        <span className="text-xs uppercase tracking-[0.14em] text-[#7A7873]">
-                            {looks.length} Looks
-                        </span>
-                        <button
-                            type="button"
-                            onClick={startCreate}
-                            className="inline-flex items-center gap-1.5 border border-[#DCDAD5] px-3 py-1.5 text-[11px] uppercase tracking-wider hover:border-[#111111]"
-                        >
-                            <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
-                            New Look
-                        </button>
-                    </div>
-
-                    <div className="divide-y divide-[#E5E5E5]">
-                        {looks.map((look) => (
-                            <div
-                                key={look.id}
-                                className={`flex items-center justify-between gap-4 px-5 py-4 ${
-                                    editingId === look.id ? 'bg-[#F5F5F4]' : ''
-                                }`}
-                            >
-                                <div className="flex items-center gap-4">
-                                    <img
-                                        src={look.hero_image}
-                                        alt={look.title}
-                                        className="h-16 w-12 border border-[#E5E5E5] bg-[#EFEFED] object-contain"
-                                    />
-                                    <div>
-                                        <p className="text-[10px] uppercase tracking-[0.16em] text-[#7A7873]">
-                                            LOOK {look.code}
-                                        </p>
-                                        <h3 className="text-sm font-medium text-[#111111]">{look.title}</h3>
-                                        <p className="text-[11px] text-[#7A7873]">
-                                            {look.items?.length ?? 0} pieces · {look.is_active ? 'Active' : 'Hidden'}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div className="space-x-3 text-xs">
-                                    <button
-                                        type="button"
-                                        onClick={() => startEdit(look)}
-                                        className="underline text-[#111111]"
-                                    >
-                                        Edit
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleDelete(look)}
-                                        className="text-red-700 hover:underline"
-                                    >
-                                        Delete
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
+            <div className="border border-[#E5E5E5] bg-[#FFFFFF]">
+                <div className="flex items-center justify-between border-b border-[#E5E5E5] px-5 py-4">
+                    <span className="text-xs uppercase tracking-[0.14em] text-[#7A7873]">
+                        {looks.length} Looks
+                    </span>
+                    <button
+                        type="button"
+                        onClick={openCreateModal}
+                        className="inline-flex items-center gap-1.5 border border-[#DCDAD5] px-3 py-1.5 text-[11px] uppercase tracking-wider hover:border-[#111111]"
+                    >
+                        <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        New Look
+                    </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="border border-[#E5E5E5] bg-[#FFFFFF] p-6 space-y-4">
-                    <div className="flex items-center justify-between border-b border-[#E5E5E5] pb-3">
-                        <h2 className="text-xs font-medium uppercase tracking-[0.16em]">
-                            {editingId ? `Edit Look ${data.code}` : 'Create Look'}
-                        </h2>
-                        {editingId && (
-                            <button
-                                type="button"
-                                onClick={startCreate}
-                                className="text-[11px] uppercase tracking-wider text-[#7A7873] hover:text-[#111111]"
-                            >
-                                Cancel
-                            </button>
-                        )}
-                    </div>
+                <div className="divide-y divide-[#E5E5E5]">
+                    {looks.map((look) => (
+                        <div
+                            key={look.id}
+                            className={`flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between ${
+                                editingId === look.id ? 'bg-[#F5F5F4]' : ''
+                            }`}
+                        >
+                            <div className="flex items-center gap-4">
+                                <img
+                                    src={look.hero_image}
+                                    alt={look.title}
+                                    className="h-16 w-12 border border-[#E5E5E5] bg-[#EFEFED] object-contain"
+                                />
+                                <div>
+                                    <p className="text-[10px] uppercase tracking-[0.16em] text-[#7A7873]">
+                                        LOOK {look.code}
+                                    </p>
+                                    <h3 className="text-sm font-medium text-[#111111]">{look.title}</h3>
+                                    <p className="text-[11px] text-[#7A7873]">
+                                        {look.items?.length ?? 0} pieces · {look.is_active ? 'Active' : 'Hidden'}
+                                    </p>
+                                </div>
+                            </div>
 
-                    <div className="grid grid-cols-3 gap-3 text-xs">
+                            <div className="space-x-3 text-xs">
+                                <button
+                                    type="button"
+                                    onClick={() => startEdit(look)}
+                                    className="underline text-[#111111]"
+                                >
+                                    Edit
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleDelete(look)}
+                                    className="text-red-700 hover:underline"
+                                >
+                                    Delete
+                                </button>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            <AdminModal
+                open={isCreateModalOpen}
+                onClose={closeCreateModal}
+                title={editingId ? `Edit Look ${data.code}` : 'Create Look'}
+                busy={processing}
+                maxWidth="max-w-3xl"
+            >
+                <form onSubmit={handleSubmit} className="space-y-4">
+                    {errorMessages.length > 0 && (
+                        <div className="border border-red-800 bg-[#FFFFFF] px-4 py-3 text-xs text-red-700" role="alert">
+                            <p className="font-medium uppercase tracking-[0.12em]">Please fix the following:</p>
+                            <ul className="mt-2 list-disc space-y-1 pl-4">
+                                {errorMessages.map((message, index) => (
+                                    <li key={index}>{message}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
                         <div>
                             <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Code</label>
                             <input
@@ -215,7 +242,7 @@ export default function Looks({ looks = [], products = [] }) {
                             />
                             {errors.code && <p className="mt-1 text-[11px] text-red-700">{errors.code}</p>}
                         </div>
-                        <div className="col-span-2">
+                        <div className="sm:col-span-2">
                             <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Title</label>
                             <input
                                 type="text"
@@ -224,10 +251,11 @@ export default function Looks({ looks = [], products = [] }) {
                                 className="w-full border border-[#DCDAD5] px-3 py-2"
                                 required
                             />
+                            {errors.title && <p className="mt-1 text-[11px] text-red-700">{errors.title}</p>}
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
                         <div>
                             <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Hero Image Path</label>
                             <input
@@ -237,6 +265,7 @@ export default function Looks({ looks = [], products = [] }) {
                                 className="w-full border border-[#DCDAD5] px-3 py-2"
                                 required
                             />
+                            {errors.hero_image && <p className="mt-1 text-[11px] text-red-700">{errors.hero_image}</p>}
                         </div>
                         <div>
                             <label className="block text-[10px] uppercase tracking-wider text-[#7A7873] mb-1">Sort Order</label>
@@ -246,6 +275,7 @@ export default function Looks({ looks = [], products = [] }) {
                                 onChange={(e) => setData('sort_order', Number(e.target.value))}
                                 className="w-full border border-[#DCDAD5] px-3 py-2"
                             />
+                            {errors.sort_order && <p className="mt-1 text-[11px] text-red-700">{errors.sort_order}</p>}
                         </div>
                     </div>
 
@@ -257,6 +287,7 @@ export default function Looks({ looks = [], products = [] }) {
                             onChange={(e) => setData('subtitle', e.target.value)}
                             className="w-full border border-[#DCDAD5] px-3 py-2"
                         />
+                        {errors.subtitle && <p className="mt-1 text-[11px] text-red-700">{errors.subtitle}</p>}
                     </div>
 
                     <label className="flex items-center gap-2 text-xs">
@@ -290,11 +321,11 @@ export default function Looks({ looks = [], products = [] }) {
 
                                 return (
                                     <div key={idx} className="border border-[#E5E5E5] bg-[#F5F5F4] p-2.5 space-y-2 text-xs">
-                                        <div className="flex items-center gap-2">
+                                        <div className="flex flex-wrap items-center gap-2">
                                             <select
                                                 value={item.product_id}
                                                 onChange={(e) => updateItemRow(idx, 'product_id', Number(e.target.value))}
-                                                className="flex-1 border border-[#DCDAD5] bg-[#FFFFFF] px-2 py-1.5"
+                                                className="min-w-0 flex-1 border border-[#DCDAD5] bg-[#FFFFFF] px-2 py-1.5"
                                             >
                                                 {products.map((p) => (
                                                     <option key={p.id} value={p.id}>
@@ -365,17 +396,32 @@ export default function Looks({ looks = [], products = [] }) {
                                 );
                             })}
                         </div>
+                        {errors.items && <p className="mt-1 text-[11px] text-red-700">{errors.items}</p>}
                     </div>
 
-                    <button
-                        type="submit"
-                        disabled={processing}
-                        className="w-full bg-[#111111] py-3.5 text-xs font-medium uppercase tracking-[0.14em] text-[#FFFFFF] hover:bg-[#1C1C1C] disabled:opacity-50"
-                    >
-                        {editingId ? 'Save Look Changes' : 'Create Look'}
-                    </button>
+                    <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex items-center justify-end gap-3 border-t border-[#E5E5E5] bg-[#FFFFFF] px-5 py-4 sm:-mx-6 sm:-mb-6 sm:px-6">
+                        <button
+                            type="button"
+                            onClick={closeCreateModal}
+                            disabled={processing}
+                            className="border border-[#DCDAD5] px-4 py-2 text-[11px] uppercase tracking-wider text-[#111111] hover:border-[#111111] disabled:opacity-50"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={processing}
+                            className="bg-[#111111] px-5 py-2 text-[11px] font-medium uppercase tracking-[0.14em] text-[#FFFFFF] hover:bg-[#1C1C1C] disabled:opacity-50"
+                        >
+                            {processing
+                                ? 'Saving...'
+                                : editingId
+                                  ? 'Save Look Changes'
+                                  : 'Create Look'}
+                        </button>
+                    </div>
                 </form>
-            </div>
+            </AdminModal>
         </AdminLayout>
     );
 }

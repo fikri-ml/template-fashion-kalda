@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useState } from 'react';
 import { useBagDrawer } from '../Layouts/StorefrontLayout';
 import { formatIdr } from '../utils/formatIdr';
+import ProductImage from './ProductImage';
 
 export default function SneakerShowcaseSection({ sneakers = [] }) {
     const { openBag } = useBagDrawer();
@@ -223,7 +224,7 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                             className="group absolute right-0 top-1/2 w-64 sm:w-80 md:w-[340px] bg-transparent focus:outline-none"
                                         >
                                             <div className="relative aspect-[2/1] w-full bg-transparent flex flex-col items-center justify-center">
-                                                <img
+                                                <ProductImage
                                                     src={sneaker.primary_image}
                                                     alt={sneaker.name}
                                                     className="relative z-10 h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.04]"
@@ -327,7 +328,7 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                         {/* Left: Hero Image + 4 Angle Thumbnails + Bottom Nav */}
                         <div>
                             <div className="aspect-[3/2] w-full bg-[#F5F5F4] border border-[#E5E5E5] flex items-center justify-center overflow-hidden">
-                                <img
+                                <ProductImage
                                     src={activeImage}
                                     alt={`${activeSneaker.name} angle ${activeImageIndex + 1}`}
                                     className="h-full w-full object-contain p-4 md:p-8"
@@ -350,9 +351,9 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                                         : 'border-[#E5E5E5] hover:border-[#7A7873]'
                                                 }`}
                                             >
-                                                <img
+                                                <ProductImage
                                                     src={imgSrc}
-                                                    alt=""
+                                                    alt={`${activeSneaker.name} thumbnail ${idx + 1}`}
                                                     className="h-full w-full object-contain p-1"
                                                 />
                                             </button>

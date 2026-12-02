@@ -1,4 +1,5 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import ProductImage from '../Components/ProductImage';
 import StorefrontLayout from '../Layouts/StorefrontLayout';
 import { formatIdr } from '../utils/formatIdr';
 
@@ -260,7 +261,7 @@ export default function Checkout({ shippingOptions = [], paymentOptions = [] }) 
                                 {items.map((item) => (
                                     <div key={item.key} className="flex items-center gap-3.5 py-4">
                                         <div className="h-16 w-14 shrink-0 border border-[#E5E5E5] bg-[#EFEFED] flex items-center justify-center overflow-hidden">
-                                            <img
+                                            <ProductImage
                                                 src={item.image}
                                                 alt={item.name}
                                                 className="h-full w-full object-contain p-1"

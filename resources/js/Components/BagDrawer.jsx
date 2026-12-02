@@ -2,6 +2,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { Minus, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { formatIdr } from '../utils/formatIdr';
+import ProductImage from './ProductImage';
 
 export default function BagDrawer({ open, onClose }) {
     const { bag } = usePage().props;
@@ -96,7 +97,7 @@ export default function BagDrawer({ open, onClose }) {
                                     className={`flex gap-4 py-5 transition-opacity ${isBusy ? 'opacity-50' : 'opacity-100'}`}
                                 >
                                     <div className="h-24 w-20 shrink-0 bg-[#EFEFED] border border-[#E5E5E5] overflow-hidden flex items-center justify-center">
-                                        <img
+                                        <ProductImage
                                             src={item.image}
                                             alt={item.name}
                                             className="h-full w-full object-contain p-1.5"
