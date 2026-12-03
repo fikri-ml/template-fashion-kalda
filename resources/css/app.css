@@ -73,3 +73,55 @@
     border-radius: 9999px;
     background: #111111;
 }
+
+@keyframes lookbook-panel-item-in {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes lookbook-price-in {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes lookbook-busy-pulse {
+    0%,
+    100% {
+        opacity: 0.45;
+    }
+    50% {
+        opacity: 1;
+    }
+}
+
+.lookbook-panel-item {
+    animation: lookbook-panel-item-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lookbook-soft-in {
+    animation: lookbook-price-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lookbook-busy-dot {
+    animation: lookbook-busy-pulse 900ms ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lookbook-panel-item,
+    .lookbook-soft-in,
+    .lookbook-busy-dot {
+        animation: none !important;
+    }
+}

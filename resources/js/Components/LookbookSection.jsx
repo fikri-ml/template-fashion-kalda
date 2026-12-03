@@ -4,6 +4,8 @@ import { useMemo, useRef, useState } from 'react';
 import { useBagDrawer } from '../Layouts/StorefrontLayout';
 import { formatIdr } from '../utils/formatIdr';
 
+const PANEL_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
 export default function LookbookSection({ looks = [] }) {
     const { openBag } = useBagDrawer();
     const [activeIndex, setActiveIndex] = useState(0);
@@ -24,6 +26,7 @@ export default function LookbookSection({ looks = [] }) {
     const totalLooks = looks.length;
     const activeLook = looks[activeIndex] ?? looks[0];
     const items = activeLook?.items ?? [];
+    const panelAnimationKey = `${activeLook?.id ?? 'look'}-${items.map((item) => item.id).join('-')}`;
 
     const getChosenVariant = (lookItem) => {
         const product = lookItem.product;
@@ -504,7 +507,7 @@ export default function LookbookSection({ looks = [] }) {
                         </div>
 
                         <div className="divide-y divide-[#E5E5E5]">
-                            {items.map((lookItem) => {
+                            {items.map((lookItem, itemIndex) => {
                                 const product = lookItem.product;
                                 if (!product) {
                                     return null;
@@ -515,20 +518,43 @@ export default function LookbookSection({ looks = [] }) {
                                 const isHighlighted = highlightedProductId === product.id;
                                 const isBusy = submittingItemId === lookItem.id;
                                 const canAdd = chosenVariant && chosenVariant.is_available && chosenVariant.stock > 0;
+                                const currentPrice = chosenVariant?.price_override_idr ?? product.price_idr;
 
                                 return (
                                     <div
-                                        key={lookItem.id}
+                                        key={`${panelAnimationKey}-${lookItem.id}`}
                                         onMouseEnter={() => setHighlightedProductId(product.id)}
                                         onMouseLeave={() => setHighlightedProductId(null)}
-                                        className={`flex gap-4 px-6 py-4 transition-colors ${isHighlighted ? 'bg-[#F5F5F4]' : 'bg-[#FFFFFF]'
-                                            }`}
+                                        style={{
+                                            animationDelay: `${itemIndex * 55}ms`,
+                                            transitionTimingFunction: PANEL_EASE,
+                                        }}
+                                        className={`lookbook-panel-item group relative flex gap-4 overflow-hidden px-6 py-4 transition-[background-color,transform] duration-300 motion-reduce:transform-none ${
+                                            isHighlighted
+                                                ? 'translate-x-px bg-[#F5F5F4]'
+                                                : 'bg-[#FFFFFF] hover:translate-x-px hover:bg-[#F5F5F4]'
+                                        }`}
                                     >
-                                        <div className="h-20 w-16 shrink-0 border border-[#E5E5E5] bg-[#EFEFED] flex items-center justify-center overflow-hidden">
+                                        <span
+                                            aria-hidden="true"
+                                            style={{ transitionTimingFunction: PANEL_EASE }}
+                                            className={`absolute inset-y-2 left-0 w-px transition-opacity duration-300 motion-reduce:transition-none ${isHighlighted ? 'bg-[#111111] opacity-100' : 'opacity-0'
+                                                }`}
+                                        />
+
+                                        <div
+                                            style={{ transitionTimingFunction: PANEL_EASE }}
+                                            className={`group/thumb h-20 w-16 shrink-0 border bg-[#EFEFED] flex items-center justify-center overflow-hidden transition-[border-color,transform] duration-300 motion-reduce:transition-none ${
+                                                isHighlighted
+                                                    ? 'border-[#DCDAD5] scale-[1.02]'
+                                                    : 'border-[#E5E5E5]'
+                                            }`}
+                                        >
                                             <img
+                                                key={`${product.id}-${chosenVariant?.id ?? 'default'}`}
                                                 src={product.primary_image}
                                                 alt={product.name}
-                                                className="h-full w-full object-contain p-1"
+                                                className="lookbook-soft-in h-full w-full object-contain p-1 transition-transform duration-500 group-hover/thumb:scale-[1.05] motion-reduce:transform-none motion-reduce:transition-none"
                                             />
                                         </div>
 
@@ -540,8 +566,17 @@ export default function LookbookSection({ looks = [] }) {
                                                 <h3 className="mt-0.5 truncate text-xs font-medium uppercase tracking-wide text-[#111111]">
                                                     {product.name}
                                                 </h3>
-                                                <p className="mt-1 text-xs font-medium text-[#111111]">
-                                                    {formatIdr(chosenVariant?.price_override_idr ?? product.price_idr)}
+                                                <p
+                                                    className="mt-1 text-xs font-medium text-[#111111]"
+                                                    aria-live="polite"
+                                                    aria-atomic="true"
+                                                >
+                                                    <span
+                                                        key={currentPrice}
+                                                        className="lookbook-soft-in inline-block"
+                                                    >
+                                                        {formatIdr(currentPrice)}
+                                                    </span>
                                                 </p>
                                             </div>
 
@@ -555,7 +590,8 @@ export default function LookbookSection({ looks = [] }) {
                                                             [product.id]: Number(e.target.value),
                                                         }))
                                                     }
-                                                    className="border border-[#DCDAD5] bg-[#FFFFFF] px-2 py-1 text-[11px] font-medium text-[#111111] focus:border-[#111111] focus:outline-none"
+                                                    style={{ transitionTimingFunction: PANEL_EASE }}
+                                                    className="border border-[#DCDAD5] bg-[#FFFFFF] px-2 py-1 text-[11px] font-medium text-[#111111] transition-colors duration-200 hover:border-[#111111] focus:border-[#111111] focus:outline-none disabled:opacity-40 motion-reduce:transition-none"
                                                 >
                                                     {variants.map((variant) => (
                                                         <option
@@ -572,11 +608,34 @@ export default function LookbookSection({ looks = [] }) {
                                                 <button
                                                     type="button"
                                                     disabled={!canAdd || isBusy}
+                                                    aria-busy={isBusy ? 'true' : undefined}
+                                                    aria-label={
+                                                        isBusy
+                                                            ? `Adding ${product.name} to bag`
+                                                            : `Add ${product.name} to bag`
+                                                    }
                                                     onClick={() => handleAddSingleItem(lookItem)}
-                                                    className="inline-flex items-center gap-1 border border-[#DCDAD5] px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider text-[#111111] transition-colors hover:border-[#111111] hover:bg-[#111111] hover:text-[#FFFFFF] disabled:opacity-40"
+                                                    style={{ transitionTimingFunction: PANEL_EASE }}
+                                                    className="group inline-flex items-center gap-1 border border-[#DCDAD5] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider text-[#111111] transition-[background-color,border-color,color,transform,opacity] duration-200 hover:border-[#111111] hover:bg-[#111111] hover:text-[#FFFFFF] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[#DCDAD5] disabled:hover:bg-[#FFFFFF] disabled:hover:text-[#111111] disabled:active:scale-100 motion-reduce:transform-none motion-reduce:transition-none"
                                                 >
-                                                    <Plus className="h-3 w-3" strokeWidth={1.5} />
-                                                    <span>Add</span>
+                                                    <Plus
+                                                        style={{ transitionTimingFunction: PANEL_EASE }}
+                                                        className="h-3 w-3 transition-transform duration-200 group-hover:rotate-90 group-disabled:rotate-0 motion-reduce:transform-none motion-reduce:transition-none"
+                                                        strokeWidth={1.5}
+                                                    />
+                                                    <span className="flex min-w-[3.25rem] items-center justify-center gap-1.5">
+                                                        {isBusy ? (
+                                                            <>
+                                                                <span
+                                                                    aria-hidden="true"
+                                                                    className="lookbook-busy-dot inline-block h-1 w-1 rounded-full bg-current"
+                                                                />
+                                                                <span>Adding</span>
+                                                            </>
+                                                        ) : (
+                                                            <span>Add</span>
+                                                        )}
+                                                    </span>
                                                 </button>
                                             </div>
                                         </div>

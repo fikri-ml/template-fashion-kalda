@@ -8,6 +8,9 @@ use App\Http\Controllers\BagController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\StorefrontController;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+
 
 Route::get('/', [StorefrontController::class, 'index'])->name('home');
 
@@ -44,3 +47,4 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::patch('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])->name('orders.status');
     });
 });
+
