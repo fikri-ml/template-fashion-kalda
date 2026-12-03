@@ -3,11 +3,15 @@ import {
     AlertCircle,
     CheckCircle2,
     ClipboardList,
+    FileText,
+    Image as ImageIcon,
     Images,
     KeyRound,
     LogOut,
+    Megaphone,
     Menu,
     Package,
+    Settings,
     Store,
     X,
 } from 'lucide-react';
@@ -18,6 +22,13 @@ const navItems = [
     { label: 'Products', href: '/admin/products', icon: Package },
     { label: 'Looks', href: '/admin/looks', icon: Images },
     { label: 'Orders', href: '/admin/orders', icon: ClipboardList },
+];
+
+const contentNavItems = [
+    { label: 'Settings', href: '/admin/settings', icon: Settings },
+    { label: 'Banners', href: '/admin/banners', icon: Megaphone },
+    { label: 'Pages', href: '/admin/pages', icon: FileText },
+    { label: 'Media', href: '/admin/media', icon: ImageIcon },
 ];
 
 function SidebarContent({ url, email, onNavigate, onLogout, onChangePassword }) {
@@ -43,6 +54,41 @@ function SidebarContent({ url, email, onNavigate, onLogout, onChangePassword }) 
                 <p className="px-3 pb-2 text-[11px] font-medium text-muted">Manage</p>
                 <ul className="space-y-1">
                     {navItems.map((item) => {
+                        const active =
+                            url === item.href ||
+                            url.startsWith(`${item.href}/`) ||
+                            url.startsWith(`${item.href}?`);
+                        const Icon = item.icon;
+
+                        return (
+                            <li key={item.href}>
+                                <Link
+                                    href={item.href}
+                                    onClick={onNavigate}
+                                    aria-current={active ? 'page' : undefined}
+                                    className={`flex items-center gap-3 rounded-md px-3 py-2.5 text-sm transition-colors ${
+                                        active
+                                            ? 'bg-subtle font-medium text-ink'
+                                            : 'text-muted hover:bg-subtle/60 hover:text-ink'
+                                    }`}
+                                >
+                                    <Icon
+                                        className={`h-4 w-4 ${active ? 'text-olive' : 'text-muted'}`}
+                                        strokeWidth={1.7}
+                                    />
+                                    <span>{item.label}</span>
+                                    {active && (
+                                        <span className="ml-auto h-1.5 w-1.5 rounded-full bg-olive" aria-hidden="true" />
+                                    )}
+                                </Link>
+                            </li>
+                        );
+                    })}
+                </ul>
+
+                <p className="mt-6 px-3 pb-2 text-[11px] font-medium text-muted">Content</p>
+                <ul className="space-y-1">
+                    {contentNavItems.map((item) => {
                         const active =
                             url === item.href ||
                             url.startsWith(`${item.href}/`) ||

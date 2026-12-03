@@ -32,23 +32,44 @@ const faqs = [
 
 const WHATSAPP_NUMBER = '6281200000000'; // Ganti dengan nomor WA kamu (format 62...)
 
-export default function StorefrontLayout({ children }) {
-    const { bag } = usePage().props;
+const ANNOUNCEMENT_TONES = {
+    ink: 'border-[#2A2A2A] bg-[#111111] text-[#F5F5F4]',
+    stone: 'border-[#DCD9D2] bg-[#EAE8E3] text-[#111111]',
+    olive: 'border-[#4D5A45] bg-[#5C6B52] text-[#F5F5F4]',
+    surface: 'border-[#E5E5E5] bg-[#FFFFFF] text-[#111111]',
+};
+
+export default function StorefrontLayout({ children, homeSections = [] }) {
+    const { bag, siteSettings, announcements = [] } = usePage().props;
     const { url } = usePage();
     const [isBagOpen, setIsBagOpen] = useState(false);
     const [openFaqIndex, setOpenFaqIndex] = useState(0);
     const [waMessage, setWaMessage] = useState('');
     const bagCount = bag?.count ?? 0;
 
+    const brand = siteSettings?.brand ?? {};
+    const editorial = siteSettings?.editorial ?? {};
+    const contact = siteSettings?.contact ?? {};
+    const whatsappNumber = contact.whatsapp_number || WHATSAPP_NUMBER;
+    const whatsappDisplay = contact.whatsapp_display || '+62 831 7171 5438';
+    const whatsappDefaultMessage =
+        contact.whatsapp_default_message ||
+        'Halo KALDA Studio, saya ingin bertanya mengenai koleksi/pesanan.';
+    const studioEmail = contact.email || 'studio@kalda-archive.id';
+    const faqSection = Array.isArray(homeSections)
+        ? homeSections.find((s) => s.section_key === 'faq_list')
+        : null;
+    const activeFaqs =
+        faqSection?.payload_json?.items?.length > 0 ? faqSection.payload_json.items : faqs;
+    const activeAnnouncement = Array.isArray(announcements) && announcements.length > 0 ? announcements[0] : null;
+
     const isHomePage = url === '/' || url.startsWith('/#');
 
     const handleWhatsAppSubmit = (e) => {
         e.preventDefault();
-        const text = waMessage.trim()
-            ? waMessage.trim()
-            : 'Halo KALDA Studio, saya ingin bertanya mengenai koleksi/pesanan.';
+        const text = waMessage.trim() ? waMessage.trim() : whatsappDefaultMessage;
         window.open(
-            `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`,
+            `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(text)}`,
             '_blank',
             'noopener,noreferrer'
         );
@@ -63,6 +84,24 @@ export default function StorefrontLayout({ children }) {
             }}
         >
             <div className="min-h-screen bg-[#F5F5F4] text-[#111111] flex flex-col">
+                {activeAnnouncement && (
+                    <div
+                        className={`border-b px-4 py-2 text-center text-[11px] tracking-[0.12em] ${
+                            ANNOUNCEMENT_TONES[activeAnnouncement.bg_tone] || ANNOUNCEMENT_TONES.ink
+                        }`}
+                    >
+                        <span className="font-medium uppercase">{activeAnnouncement.title}</span>
+                        {activeAnnouncement.link_label && activeAnnouncement.link_url && (
+                            <a
+                                href={activeAnnouncement.link_url}
+                                className="ml-3 underline underline-offset-4 hover:opacity-80"
+                            >
+                                {activeAnnouncement.link_label}
+                            </a>
+                        )}
+                    </div>
+                )}
+
                 <header className="sticky top-0 z-40 border-b border-[#E5E5E5] bg-[#F5F5F4]/95 backdrop-blur-sm">
                     <div className="grid h-14 w-full grid-cols-[1fr_auto_1fr] items-center px-4 md:px-6">
                         {/* Kiri: KALDA */}
@@ -71,7 +110,7 @@ export default function StorefrontLayout({ children }) {
                                 href="/"
                                 className="font-[family-name:var(--font-display)] text-xl md:text-2xl font-semibold tracking-[0.18em] uppercase text-[#111111]"
                             >
-                                KALDA
+                                {brand.name || 'KALDA'}
                             </Link>
                         </div>
 
@@ -117,18 +156,19 @@ export default function StorefrontLayout({ children }) {
                             <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
                                 <div className="md:col-span-4 space-y-2">
                                     <span className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#7A7873]">
-                                        Support & Informasi
+                                        {editorial.faq_eyebrow || 'Support & Informasi'}
                                     </span>
                                     <h2 className="font-[family-name:var(--font-display)] text-2xl font-semibold uppercase tracking-[0.14em] text-[#111111]">
-                                        FAQ
+                                        {editorial.faq_title || 'FAQ'}
                                     </h2>
                                     <p className="text-xs leading-relaxed text-[#7A7873] max-w-xs">
-                                        Pertanyaan umum seputar keaslian arsip, pengiriman, dan penukaran ukuran.
+                                        {editorial.faq_subtitle ||
+                                            'Pertanyaan umum seputar keaslian arsip, pengiriman, dan penukaran ukuran.'}
                                     </p>
                                 </div>
 
                                 <div className="md:col-span-8 divide-y divide-[#E5E5E5] border-t border-b border-[#E5E5E5]">
-                                    {faqs.map((item, idx) => {
+                                    {activeFaqs.map((item, idx) => {
                                         const isOpen = openFaqIndex === idx;
                                         return (
                                             <div key={idx} className="py-4">
@@ -167,15 +207,15 @@ export default function StorefrontLayout({ children }) {
                                 {/* Kolom Kiri: Brand & Direct WhatsApp Submit */}
                                 <div className="lg:col-span-5 space-y-5">
                                     <div>
-                                        <Link
-                                            href="/"
-                                            className="font-[family-name:var(--font-display)] text-2xl font-bold tracking-[0.18em] uppercase text-[#111111]"
-                                        >
-                                            KALDA
-                                        </Link>
-                                        <p className="mt-1.5 text-xs text-[#6E6C67]">
-                                            Jakarta Studio Archive — Kurasi Alas Kaki Pilihan.
-                                        </p>
+                                            <Link
+                                                href="/"
+                                                className="font-[family-name:var(--font-display)] text-2xl font-bold tracking-[0.18em] uppercase text-[#111111]"
+                                            >
+                                                {brand.name || 'KALDA'}
+                                            </Link>
+                                            <p className="mt-1.5 text-xs text-[#6E6C67]">
+                                                {brand.tagline || 'Jakarta Studio Archive — Kurasi Alas Kaki Pilihan.'}
+                                            </p>
                                     </div>
 
                                     <div className="space-y-2 pt-1">
@@ -213,15 +253,23 @@ export default function StorefrontLayout({ children }) {
                                     {/* Kolom About */}
                                     <div id="about" className="space-y-3">
                                         <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-[#111111]">
-                                            About
+                                            {brand.about_title || 'About'}
                                         </h3>
                                         <p className="text-xs leading-relaxed text-[#6E6C67]">
-                                            KALDA adalah ruang arsip dan kurasi sepatu kontemporer di Jakarta yang mengedepankan siluet minimalis, material pilihan, serta inspeksi autentikasi ketat pada setiap rilisan.
+                                            {brand.about_body ||
+                                                'KALDA adalah ruang arsip dan kurasi sepatu kontemporer di Jakarta yang mengedepankan siluet minimalis, material pilihan, serta inspeksi autentikasi ketat pada setiap rilisan.'}
                                         </p>
                                         <ul className="space-y-1.5 pt-1 text-[11px] text-[#4A4844]">
-                                            <li>• Kurasi & Autentikasi Studio</li>
-                                            <li>• Jakarta Selatan, Indonesia</li>
-                                            <li>• Currency — IDR</li>
+                                            {(brand.about_bullets?.length
+                                                ? brand.about_bullets
+                                                : [
+                                                      'Kurasi & Autentikasi Studio',
+                                                      'Jakarta Selatan, Indonesia',
+                                                      'Currency — IDR',
+                                                  ]
+                                            ).map((bullet, idx) => (
+                                                <li key={idx}>• {bullet}</li>
+                                            ))}
                                         </ul>
                                     </div>
 
@@ -233,25 +281,25 @@ export default function StorefrontLayout({ children }) {
                                         <ul className="space-y-2.5 text-xs text-[#6E6C67]">
                                             <li>
                                                 <a
-                                                    href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent('Halo KALDA Studio, saya ingin bertanya mengenai koleksi/pesanan.')}`}
+                                                    href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(whatsappDefaultMessage)}`}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
                                                     className="inline-flex items-center gap-1.5 font-medium text-[#111111] hover:underline"
                                                 >
-                                                    <span>WhatsApp: +62 831 7171 5438</span>
+                                                    <span>WhatsApp: {whatsappDisplay}</span>
                                                     <span>↗</span>
                                                 </a>
                                             </li>
                                             <li>
                                                 <a
-                                                    href="mailto:studio@kalda-archive.id"
+                                                    href={`mailto:${studioEmail}`}
                                                     className="hover:text-[#111111] transition-colors"
                                                 >
-                                                    Email: studio@kalda-archive.id
+                                                    Email: {studioEmail}
                                                 </a>
                                             </li>
-                                            <li>Senin – Sabtu, 10:00 – 19:00 WIB</li>
-                                            <li>Kunjungan Studio dengan Janji Temu</li>
+                                            <li>{contact.hours || 'Senin – Sabtu, 10:00 – 19:00 WIB'}</li>
+                                            <li>{contact.appointment_note || 'Kunjungan Studio dengan Janji Temu'}</li>
                                         </ul>
                                     </div>
                                 </div>
@@ -261,10 +309,10 @@ export default function StorefrontLayout({ children }) {
                         {/* Baris Bawah Putih/Terang di Dalam Card */}
                         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-t border-[#DCD9D2] bg-[#FFFFFF] px-7 py-4 md:px-12 text-[11px] text-[#7A7873]">
                             <span>
-                                © {new Date().getFullYear()} KALDA — Jakarta Studio Archive. All Rights Reserved.
+                                © {new Date().getFullYear()} {brand.copyright_text || 'KALDA — Jakarta Studio Archive. All Rights Reserved.'}
                             </span>
                             <span className="uppercase tracking-[0.14em] text-[10px] font-medium text-[#111111]">
-                                Jakarta • Indonesia
+                                {brand.location_label || 'Jakarta • Indonesia'}
                             </span>
                         </div>
                     </div>

@@ -4,39 +4,32 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Look;
-use App\Models\LookItem;
-use App\Models\Product;
+use App\Repositories\ProductRepository;
+use App\Services\LookService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class AdminLookController extends Controller
 {
-    public function index(): Response
-    {
-        $looks = Look::query()
-            ->orderBy('sort_order')
-            ->orderBy('code')
-            ->with([
-                'items' => fn ($q) => $q->orderBy('sort_order'),
-                'items.product.variants',
-                'items.defaultVariant',
-            ])
-            ->get();
+    public function __construct(
+        private readonly LookService $lookService,
+        private readonly ProductRepository $productRepository,
+    ) {}
 
-        $products = Product::query()
-            ->where('is_active', true)
-            ->orderBy('sort_order')
-            ->with('variants')
-            ->get();
+    public function index(Request $request): Response
+    {
+        $filters = [
+            'search' => (string) $request->query('search', ''),
+            'status' => (string) $request->query('status', 'all'),
+        ];
 
         return Inertia::render('Admin/Looks', [
-            'looks' => $looks,
-            'products' => $products,
+            'looks' => $this->lookService->paginateForAdmin($filters, 15),
+            'products' => $this->productRepository->getActiveCatalogWithVariants(),
+            'filters' => $filters,
         ]);
     }
 
@@ -44,19 +37,11 @@ class AdminLookController extends Controller
     {
         $validated = $this->validateLook($request);
 
-        DB::transaction(function () use ($validated): void {
-            $look = Look::create([
-                'code' => $validated['code'],
-                'title' => $validated['title'],
-                'slug' => $validated['slug'] ?: Str::slug($validated['title']),
-                'subtitle' => $validated['subtitle'] ?? null,
-                'hero_image' => $validated['hero_image'],
-                'is_active' => (bool) ($validated['is_active'] ?? true),
-                'sort_order' => (int) ($validated['sort_order'] ?? 0),
-            ]);
-
-            $this->syncLookItems($look, $validated['items'] ?? []);
-        });
+        $this->lookService->create(
+            $validated,
+            $request->file('hero_image_file'),
+            $request->user()?->id,
+        );
 
         return back()->with('success', 'Look created.');
     }
@@ -65,26 +50,19 @@ class AdminLookController extends Controller
     {
         $validated = $this->validateLook($request, $look->id);
 
-        DB::transaction(function () use ($look, $validated): void {
-            $look->update([
-                'code' => $validated['code'],
-                'title' => $validated['title'],
-                'slug' => $validated['slug'] ?: Str::slug($validated['title']),
-                'subtitle' => $validated['subtitle'] ?? null,
-                'hero_image' => $validated['hero_image'],
-                'is_active' => (bool) ($validated['is_active'] ?? true),
-                'sort_order' => (int) ($validated['sort_order'] ?? 0),
-            ]);
+        $updated = $this->lookService->update(
+            $look,
+            $validated,
+            $request->file('hero_image_file'),
+            $request->user()?->id,
+        );
 
-            $this->syncLookItems($look, $validated['items'] ?? []);
-        });
-
-        return back()->with('success', "Look {$look->code} updated.");
+        return back()->with('success', "Look {$updated->code} updated.");
     }
 
     public function destroy(Look $look): RedirectResponse
     {
-        $look->delete();
+        $this->lookService->delete($look);
 
         return back()->with('success', 'Look deleted.');
     }
@@ -99,7 +77,9 @@ class AdminLookController extends Controller
             'title' => ['required', 'string', 'max:120'],
             'slug' => ['nullable', 'string', 'max:140', Rule::unique('looks', 'slug')->ignore($ignoreId)],
             'subtitle' => ['nullable', 'string', 'max:255'],
-            'hero_image' => ['required', 'string', 'max:255'],
+            'hero_image' => ['required_without:hero_image_file', 'nullable', 'string', 'max:255'],
+            'hero_media_id' => ['nullable', 'integer', 'exists:media_assets,id'],
+            'hero_image_file' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp,gif', 'max:5120'],
             'is_active' => ['boolean'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'items' => ['nullable', 'array'],
@@ -109,33 +89,5 @@ class AdminLookController extends Controller
             'items.*.pin_y' => ['required', 'numeric', 'min:0', 'max:100'],
             'items.*.sort_order' => ['nullable', 'integer', 'min:0'],
         ]);
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $items
-     */
-    private function syncLookItems(Look $look, array $items): void
-    {
-        $keptProductIds = [];
-
-        foreach ($items as $idx => $itemData) {
-            $productId = (int) $itemData['product_id'];
-            $keptProductIds[] = $productId;
-
-            LookItem::updateOrCreate(
-                [
-                    'look_id' => $look->id,
-                    'product_id' => $productId,
-                ],
-                [
-                    'default_variant_id' => $itemData['default_variant_id'] ?: null,
-                    'pin_x' => (float) $itemData['pin_x'],
-                    'pin_y' => (float) $itemData['pin_y'],
-                    'sort_order' => (int) ($itemData['sort_order'] ?? ($idx + 1)),
-                ]
-            );
-        }
-
-        $look->items()->whereNotIn('product_id', $keptProductIds)->delete();
     }
 }

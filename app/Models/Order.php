@@ -24,17 +24,25 @@ class Order extends Model
         'shipping_method',
         'payment_method',
         'payment_status',
+        'tracking_number',
         'status',
+        'shipped_at',
+        'cancelled_at',
+        'stock_restored_at',
         'subtotal_idr',
         'shipping_cost_idr',
         'total_idr',
         'notes',
+        'admin_notes',
     ];
 
     protected function casts(): array
     {
         return [
             'user_id' => 'integer',
+            'shipped_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+            'stock_restored_at' => 'datetime',
             'subtotal_idr' => 'integer',
             'shipping_cost_idr' => 'integer',
             'total_idr' => 'integer',

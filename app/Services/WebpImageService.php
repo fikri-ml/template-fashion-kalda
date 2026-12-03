@@ -2,11 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\MediaAsset;
+use App\Repositories\MediaRepository;
 use GdImage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 use Throwable;
@@ -23,7 +26,34 @@ class WebpImageService
     public const PUBLIC_DIRECTORY = 'images/products';
 
     /**
-     * Convert an uploaded image to WebP and store it in public/images/products.
+     * Whitelisted directories (relative to public_path) managed by WebpImageService.
+     *
+     * @var array<int, string>
+     */
+    public const MANAGED_DIRECTORIES = [
+        'images/products',
+        'images/looks',
+        'images/banners',
+        'images/cms',
+        'images/media',
+    ];
+
+    /**
+     * @var array<string, string>
+     */
+    public const FOLDER_DIRECTORY_MAP = [
+        'products' => 'images/products',
+        'looks' => 'images/looks',
+        'banners' => 'images/banners',
+        'cms' => 'images/cms',
+        'media' => 'images/media',
+        'general' => 'images/media',
+    ];
+
+    public function __construct(private readonly MediaRepository $mediaRepository) {}
+
+    /**
+     * Convert an uploaded image to WebP and store it in a managed public directory.
      *
      * @return string Public URL path (e.g. /images/products/example.webp).
      */
@@ -31,18 +61,45 @@ class WebpImageService
         UploadedFile $file,
         int $quality = self::DEFAULT_QUALITY,
         int $maxWidth = self::DEFAULT_MAX_WIDTH,
+        string $directory = self::PUBLIC_DIRECTORY,
     ): string {
+        $metadata = $this->storeWithMetadata($file, $directory, $quality, $maxWidth);
+
+        return $metadata['path'];
+    }
+
+    /**
+     * Convert an uploaded image to WebP, store it on disk, and return file metadata.
+     *
+     * @return array{
+     *     path: string,
+     *     directory: string,
+     *     filename: string,
+     *     original_name: string,
+     *     mime_type: string,
+     *     file_size: int,
+     *     width: ?int,
+     *     height: ?int
+     * }
+     */
+    public function storeWithMetadata(
+        UploadedFile $file,
+        string $directory = self::PUBLIC_DIRECTORY,
+        int $quality = self::DEFAULT_QUALITY,
+        int $maxWidth = self::DEFAULT_MAX_WIDTH,
+    ): array {
+        $normalizedDirectory = $this->normalizeDirectory($directory);
         $contents = $this->convertToWebp($file, $quality, $maxWidth);
 
         if ($contents === '') {
             throw new RuntimeException('The WebP conversion produced an empty file.');
         }
 
-        $directory = public_path(self::PUBLIC_DIRECTORY);
-        File::ensureDirectoryExists($directory);
+        $targetDirectory = public_path($normalizedDirectory);
+        File::ensureDirectoryExists($targetDirectory);
 
         $filename = $this->filename($file);
-        $absolutePath = $directory.DIRECTORY_SEPARATOR.$filename;
+        $absolutePath = $targetDirectory.DIRECTORY_SEPARATOR.$filename;
 
         if (File::put($absolutePath, $contents) === false) {
             throw new RuntimeException("Unable to store the converted image at [{$absolutePath}].");
@@ -58,7 +115,97 @@ class WebpImageService
             throw new RuntimeException("The stored WebP image is empty or missing at [{$absolutePath}].");
         }
 
-        return '/'.self::PUBLIC_DIRECTORY.'/'.$filename;
+        $dimensions = @getimagesize($absolutePath);
+
+        return [
+            'path' => '/'.$normalizedDirectory.'/'.$filename,
+            'directory' => $normalizedDirectory,
+            'filename' => $filename,
+            'original_name' => $file->getClientOriginalName(),
+            'mime_type' => 'image/webp',
+            'file_size' => $size,
+            'width' => is_array($dimensions) ? (int) ($dimensions[0] ?? 0) ?: null : null,
+            'height' => is_array($dimensions) ? (int) ($dimensions[1] ?? 0) ?: null : null,
+        ];
+    }
+
+    /**
+     * Upload a WebP image and register it in media_assets.
+     */
+    public function uploadAsset(
+        UploadedFile $file,
+        string $folder = 'general',
+        ?string $altText = null,
+        ?int $uploadedBy = null,
+        int $quality = self::DEFAULT_QUALITY,
+        int $maxWidth = self::DEFAULT_MAX_WIDTH,
+    ): MediaAsset {
+        $normalizedFolder = array_key_exists($folder, self::FOLDER_DIRECTORY_MAP) ? $folder : 'general';
+        $directory = self::FOLDER_DIRECTORY_MAP[$normalizedFolder];
+        $meta = $this->storeWithMetadata($file, $directory, $quality, $maxWidth);
+
+        return $this->mediaRepository->create([
+            'disk' => 'public_root',
+            'directory' => $meta['directory'],
+            'folder' => $normalizedFolder,
+            'path' => $meta['path'],
+            'filename' => $meta['filename'],
+            'original_name' => $meta['original_name'],
+            'mime_type' => $meta['mime_type'],
+            'file_size' => $meta['file_size'],
+            'width' => $meta['width'],
+            'height' => $meta['height'],
+            'alt_text' => $altText,
+            'uploaded_by' => $uploadedBy,
+        ]);
+    }
+
+    /**
+     * Delete a managed MediaAsset record and its file on disk, blocking if still referenced.
+     */
+    public function deleteAsset(MediaAsset $asset): void
+    {
+        $references = $this->mediaRepository->countReferencesByPath($asset->path, $asset->id);
+
+        if ($references['total'] > 0) {
+            throw ValidationException::withMessages([
+                'media' => 'This asset is still referenced by active catalog or CMS content and cannot be deleted.',
+            ]);
+        }
+
+        $this->delete($asset->path);
+        $this->mediaRepository->delete($asset);
+    }
+
+    /**
+     * Delete a managed image file and its MediaAsset record only when no other records reference it.
+     */
+    public function deleteIfUnreferenced(?string $path): bool
+    {
+        if (! is_string($path) || trim($path) === '') {
+            return false;
+        }
+
+        if ($this->mediaRepository->isPathReferenced($path)) {
+            return false;
+        }
+
+        $asset = $this->mediaRepository->findByPath($path);
+        if ($asset !== null) {
+            $this->mediaRepository->delete($asset);
+        }
+
+        return $this->delete($path);
+    }
+
+    /**
+     * @param  iterable<int|string, string|null>  $paths
+     */
+    public function deleteManyIfUnreferenced(iterable $paths): void
+    {
+        foreach ($paths as $path) {
+            $this->deleteIfUnreferenced($path);
+        }
     }
 
     /**
@@ -447,9 +594,20 @@ class WebpImageService
         return $base.'-'.Str::lower(Str::random(12)).'.webp';
     }
 
+    private function normalizeDirectory(string $directory): string
+    {
+        $normalized = trim(str_replace('\\', '/', $directory), '/');
+
+        if (! in_array($normalized, self::MANAGED_DIRECTORIES, true)) {
+            return self::PUBLIC_DIRECTORY;
+        }
+
+        return $normalized;
+    }
+
     /**
      * Resolve a public path to an absolute file path, but only when it points
-     * to a .webp file directly inside public/images/products.
+     * to a .webp file directly inside one of the managed directories.
      */
     private function managedImagePath(?string $path): ?string
     {
@@ -471,20 +629,25 @@ class WebpImageService
 
         $path = ltrim(str_replace('\\', '/', $path), '/');
 
-        $pattern = '#^'.preg_quote(self::PUBLIC_DIRECTORY, '#').'/[A-Za-z0-9][A-Za-z0-9._-]*\.webp$#i';
+        foreach (self::MANAGED_DIRECTORIES as $directory) {
+            $pattern = '#^'.preg_quote($directory, '#').'/[A-Za-z0-9][A-Za-z0-9._-]*\.webp$#i';
 
-        if (! preg_match($pattern, $path)) {
-            return null;
+            if (! preg_match($pattern, $path)) {
+                continue;
+            }
+
+            $absolutePath = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, public_path($path));
+            $baseDirectory = rtrim(
+                str_replace(['/', '\\'], DIRECTORY_SEPARATOR, public_path($directory)),
+                DIRECTORY_SEPARATOR
+            ).DIRECTORY_SEPARATOR;
+
+            if (str_starts_with($absolutePath, $baseDirectory)) {
+                return $absolutePath;
+            }
         }
 
-        $absolutePath = public_path($path);
-        $baseDirectory = rtrim(public_path(self::PUBLIC_DIRECTORY), DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR;
-
-        if (! str_starts_with($absolutePath, $baseDirectory)) {
-            return null;
-        }
-
-        return $absolutePath;
+        return null;
     }
 
     private function gdSupportsWebp(): bool

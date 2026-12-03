@@ -1,7 +1,10 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Package, Plus, Trash2 } from 'lucide-react';
+import { FolderOpen, Package, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import AdminFilterBar from '../../Components/AdminFilterBar';
 import AdminModal from '../../Components/AdminModal';
+import AdminPagination from '../../Components/AdminPagination';
+import MediaPickerModal from '../../Components/MediaPickerModal';
 import ProductImage from '../../Components/ProductImage';
 import AdminLayout from '../../Layouts/AdminLayout';
 import { formatIdr } from '../../utils/formatIdr';
@@ -43,9 +46,12 @@ function StockBadge({ totalStock }) {
     return <span className="badge bg-olive-soft text-olive">In stock · {totalStock}</span>;
 }
 
-export default function Products({ products = [] }) {
+export default function Products({ products = [], filters = {} }) {
+    const productRows = Array.isArray(products) ? products : (products?.data ?? []);
+    const totalCount = Array.isArray(products) ? products.length : (products?.total ?? productRows.length);
     const [editingId, setEditingId] = useState(null);
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+    const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
     const [primaryPreview, setPrimaryPreview] = useState(null);
     const [galleryPreviews, setGalleryPreviews] = useState([]);
     const primaryFileInputRef = useRef(null);
@@ -216,13 +222,50 @@ export default function Products({ products = [] }) {
 
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm text-muted">
-                    {products.length} {products.length === 1 ? 'product' : 'products'} in the catalogue
+                    {totalCount} {totalCount === 1 ? 'product' : 'products'} in the catalogue
                 </p>
                 <button type="button" onClick={openCreateModal} className="btn-primary px-4 py-2 text-sm">
                     <Plus className="h-4 w-4" strokeWidth={1.8} />
                     New product
                 </button>
             </div>
+
+            <AdminFilterBar
+                routeUrl="/admin/products"
+                filters={filters}
+                searchPlaceholder="Search SKU, name, eyebrow…"
+                selects={[
+                    {
+                        name: 'category',
+                        label: 'Category',
+                        options: [
+                            { value: 'all', label: 'All categories' },
+                            { value: 'footwear', label: 'Footwear' },
+                            { value: 'tops', label: 'Tops' },
+                            { value: 'outerwear', label: 'Outerwear' },
+                            { value: 'bottoms', label: 'Bottoms' },
+                            { value: 'accessories', label: 'Accessories' },
+                        ],
+                    },
+                    {
+                        name: 'status',
+                        label: 'Status',
+                        options: [
+                            { value: 'all', label: 'All status' },
+                            { value: 'active', label: 'Active' },
+                            { value: 'inactive', label: 'Inactive' },
+                        ],
+                    },
+                    {
+                        name: 'featured',
+                        label: 'Featured',
+                        options: [
+                            { value: 'all', label: 'All sneakers' },
+                            { value: 'true', label: 'Featured only' },
+                        ],
+                    },
+                ]}
+            />
 
             <div className="overflow-hidden rounded-lg border border-line bg-surface">
                 <div className="overflow-x-auto">
@@ -237,7 +280,7 @@ export default function Products({ products = [] }) {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-line">
-                            {products.length === 0 && (
+                            {productRows.length === 0 && (
                                 <tr>
                                     <td colSpan={5} className="px-5 py-14 text-center">
                                         <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-subtle text-muted">
@@ -251,7 +294,7 @@ export default function Products({ products = [] }) {
                                 </tr>
                             )}
 
-                            {products.map((product) => {
+                            {productRows.map((product) => {
                                 const totalStock = (product.variants ?? []).reduce(
                                     (s, v) => s + Number(v.stock || 0),
                                     0,
@@ -465,14 +508,24 @@ export default function Products({ products = [] }) {
                                 </div>
 
                                 <div className="min-w-0 flex-1 space-y-2.5">
-                                    <input
-                                        id="primary_image"
-                                        type="text"
-                                        value={data.primary_image}
-                                        onChange={(e) => setData('primary_image', e.target.value)}
-                                        placeholder="/images/products/… or /images/kalda/products/…"
-                                        className="field-input"
-                                    />
+                                    <div className="flex flex-wrap gap-2">
+                                        <input
+                                            id="primary_image"
+                                            type="text"
+                                            value={data.primary_image}
+                                            onChange={(e) => setData('primary_image', e.target.value)}
+                                            placeholder="/images/products/… or /images/kalda/products/…"
+                                            className="field-input flex-1"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setMediaPickerOpen(true)}
+                                            className="btn-secondary shrink-0 px-3 py-2 text-xs"
+                                        >
+                                            <FolderOpen className="h-3.5 w-3.5" />
+                                            Media Library
+                                        </button>
+                                    </div>
                                     {errors.primary_image && <p className="field-error">{errors.primary_image}</p>}
 
                                     <div>
@@ -699,6 +752,18 @@ export default function Products({ products = [] }) {
                     </div>
                 </form>
             </AdminModal>
+
+            {!Array.isArray(products) && <AdminPagination paginator={products} />}
+
+            <MediaPickerModal
+                open={mediaPickerOpen}
+                onClose={() => setMediaPickerOpen(false)}
+                defaultFolder="products"
+                onSelect={(asset) => {
+                    clearPrimaryFile();
+                    setData('primary_image', asset.path);
+                }}
+            />
         </AdminLayout>
     );
 }

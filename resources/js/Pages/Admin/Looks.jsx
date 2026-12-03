@@ -1,7 +1,10 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Images, Plus, Trash2 } from 'lucide-react';
+import { FolderOpen, Images, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import AdminFilterBar from '../../Components/AdminFilterBar';
 import AdminModal from '../../Components/AdminModal';
+import AdminPagination from '../../Components/AdminPagination';
+import MediaPickerModal from '../../Components/MediaPickerModal';
 import ProductImage from '../../Components/ProductImage';
 import AdminLayout from '../../Layouts/AdminLayout';
 import { titleCase } from '../../utils/formatText';
@@ -30,9 +33,12 @@ const emptyLook = (products) => {
     };
 };
 
-export default function Looks({ looks = [], products = [] }) {
+export default function Looks({ looks = [], products = [], filters = {} }) {
+    const lookRows = Array.isArray(looks) ? looks : (looks?.data ?? []);
+    const totalCount = Array.isArray(looks) ? looks.length : (looks?.total ?? lookRows.length);
     const [editingId, setEditingId] = useState(null);
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+    const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
     const { data, setData, post, put, processing, errors, reset, clearErrors } = useForm(emptyLook(products));
 
     const startCreate = () => {
@@ -153,7 +159,7 @@ export default function Looks({ looks = [], products = [] }) {
 
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm text-muted">
-                    {looks.length} editorial {looks.length === 1 ? 'look' : 'looks'} in the archive
+                    {totalCount} editorial {totalCount === 1 ? 'look' : 'looks'} in the archive
                 </p>
                 <button type="button" onClick={openCreateModal} className="btn-primary px-4 py-2 text-sm">
                     <Plus className="h-4 w-4" strokeWidth={1.8} />
@@ -161,7 +167,24 @@ export default function Looks({ looks = [], products = [] }) {
                 </button>
             </div>
 
-            {looks.length === 0 ? (
+            <AdminFilterBar
+                routeUrl="/admin/looks"
+                filters={filters}
+                searchPlaceholder="Search look code or title…"
+                selects={[
+                    {
+                        name: 'status',
+                        label: 'Status',
+                        options: [
+                            { value: 'all', label: 'All status' },
+                            { value: 'active', label: 'Active' },
+                            { value: 'inactive', label: 'Inactive' },
+                        ],
+                    },
+                ]}
+            />
+
+            {lookRows.length === 0 ? (
                 <div className="rounded-lg border border-line bg-surface p-12 text-center">
                     <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-subtle text-muted">
                         <Images className="h-5 w-5" strokeWidth={1.6} />
@@ -173,7 +196,7 @@ export default function Looks({ looks = [], products = [] }) {
                 </div>
             ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                    {looks.map((look) => (
+                    {lookRows.map((look) => (
                         <article key={look.id} className="overflow-hidden rounded-lg border border-line bg-surface">
                             <div className="relative flex aspect-[4/5] items-center justify-center bg-subtle/70 p-4">
                                 <ProductImage
@@ -299,14 +322,24 @@ export default function Looks({ looks = [], products = [] }) {
                                 <label htmlFor="hero_image" className="field-label">
                                     Hero image path
                                 </label>
-                                <input
-                                    id="hero_image"
-                                    type="text"
-                                    value={data.hero_image}
-                                    onChange={(e) => setData('hero_image', e.target.value)}
-                                    className="field-input"
-                                    required
-                                />
+                                <div className="flex flex-wrap gap-2">
+                                    <input
+                                        id="hero_image"
+                                        type="text"
+                                        value={data.hero_image}
+                                        onChange={(e) => setData('hero_image', e.target.value)}
+                                        className="field-input flex-1"
+                                        required
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setMediaPickerOpen(true)}
+                                        className="btn-secondary shrink-0 px-3 py-2 text-xs"
+                                    >
+                                        <FolderOpen className="h-3.5 w-3.5" />
+                                        Media Library
+                                    </button>
+                                </div>
                                 {errors.hero_image && <p className="field-error">{errors.hero_image}</p>}
                             </div>
                             <div>
@@ -505,6 +538,15 @@ export default function Looks({ looks = [], products = [] }) {
                     </div>
                 </form>
             </AdminModal>
+
+            {!Array.isArray(looks) && <AdminPagination paginator={looks} />}
+
+            <MediaPickerModal
+                open={mediaPickerOpen}
+                onClose={() => setMediaPickerOpen(false)}
+                defaultFolder="looks"
+                onSelect={(asset) => setData('hero_image', asset.path)}
+            />
         </AdminLayout>
     );
 }

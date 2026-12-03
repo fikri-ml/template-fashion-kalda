@@ -4,80 +4,44 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
-use App\Models\ProductVariant;
-use App\Services\WebpImageService;
+use App\Services\ProductService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
-use Throwable;
 
 class AdminProductController extends Controller
 {
-    public function __construct(private readonly WebpImageService $webpImageService) {}
+    public function __construct(private readonly ProductService $productService) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        $products = Product::query()
-            ->orderBy('sort_order')
-            ->orderByDesc('id')
-            ->with(['variants' => fn ($q) => $q->orderBy('id')])
-            ->get();
+        $filters = [
+            'search' => (string) $request->query('search', ''),
+            'category' => (string) $request->query('category', 'all'),
+            'status' => (string) $request->query('status', 'all'),
+            'featured' => (string) $request->query('featured', 'all'),
+        ];
 
         return Inertia::render('Admin/Products', [
-            'products' => $products,
+            'products' => $this->productService->paginateForAdmin($filters, 15),
+            'filters' => $filters,
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $validated = $this->validateProduct($request);
+        $galleryFiles = $this->normalizeUploadedFiles($request->file('gallery_image_files', []));
 
-        if (blank($validated['primary_image'] ?? null) && ! $request->hasFile('primary_image_file')) {
-            throw ValidationException::withMessages([
-                'primary_image' => 'A primary image path or file is required.',
-            ]);
-        }
-
-        $storedPaths = [];
-
-        try {
-            $primaryImage = $this->resolvePrimaryImage($validated, $request, null, $storedPaths);
-            $galleryImages = $this->resolveGalleryImages($validated, $request, [], $storedPaths);
-
-            if ($galleryImages === []) {
-                $galleryImages = [$primaryImage];
-            }
-
-            DB::transaction(function () use ($validated, $primaryImage, $galleryImages): void {
-                $product = Product::create([
-                    'sku' => $validated['sku'],
-                    'name' => $validated['name'],
-                    'slug' => $validated['slug'] ?: Str::slug($validated['name']),
-                    'category' => $validated['category'],
-                    'eyebrow' => $validated['eyebrow'],
-                    'description' => $validated['description'] ?? null,
-                    'price_idr' => $validated['price_idr'],
-                    'primary_image' => $primaryImage,
-                    'gallery_images' => $galleryImages,
-                    'is_featured_sneaker' => (bool) ($validated['is_featured_sneaker'] ?? false),
-                    'is_active' => (bool) ($validated['is_active'] ?? true),
-                    'sort_order' => (int) ($validated['sort_order'] ?? 0),
-                ]);
-
-                $this->syncVariants($product, $validated['variants']);
-            });
-        } catch (Throwable $exception) {
-            $this->webpImageService->deleteMany($storedPaths);
-
-            throw $exception;
-        }
+        $this->productService->create(
+            $validated,
+            $request->file('primary_image_file'),
+            $galleryFiles,
+            $request->user()?->id,
+        );
 
         return back()->with('success', 'Product created.');
     }
@@ -85,68 +49,22 @@ class AdminProductController extends Controller
     public function update(Request $request, Product $product): RedirectResponse
     {
         $validated = $this->validateProduct($request, $product->id);
+        $galleryFiles = $this->normalizeUploadedFiles($request->file('gallery_image_files', []));
 
-        $oldPrimaryImage = $product->primary_image;
-        $oldGalleryImages = $product->gallery_images ?? [];
-        $storedPaths = [];
-
-        try {
-            $primaryImage = $this->resolvePrimaryImage(
-                $validated,
-                $request,
-                $oldPrimaryImage,
-                $storedPaths,
-            );
-            $galleryImages = $this->resolveGalleryImages(
-                $validated,
-                $request,
-                $oldGalleryImages,
-                $storedPaths,
-            );
-
-            if ($galleryImages === []) {
-                $galleryImages = [$primaryImage];
-            }
-
-            DB::transaction(function () use ($product, $validated, $primaryImage, $galleryImages): void {
-                $product->update([
-                    'sku' => $validated['sku'],
-                    'name' => $validated['name'],
-                    'slug' => $validated['slug'] ?: Str::slug($validated['name']),
-                    'category' => $validated['category'],
-                    'eyebrow' => $validated['eyebrow'],
-                    'description' => $validated['description'] ?? null,
-                    'price_idr' => $validated['price_idr'],
-                    'primary_image' => $primaryImage,
-                    'gallery_images' => $galleryImages,
-                    'is_featured_sneaker' => (bool) ($validated['is_featured_sneaker'] ?? false),
-                    'is_active' => (bool) ($validated['is_active'] ?? true),
-                    'sort_order' => (int) ($validated['sort_order'] ?? 0),
-                ]);
-
-                $this->syncVariants($product, $validated['variants']);
-            });
-        } catch (Throwable $exception) {
-            $this->webpImageService->deleteMany($storedPaths);
-
-            throw $exception;
-        }
-
-        $this->deleteReplacedImages(
-            [$oldPrimaryImage, ...$oldGalleryImages],
-            [$primaryImage, ...$galleryImages],
+        $updated = $this->productService->update(
+            $product,
+            $validated,
+            $request->file('primary_image_file'),
+            $galleryFiles,
+            $request->user()?->id,
         );
 
-        return back()->with('success', "Product {$product->name} updated.");
+        return back()->with('success', "Product {$updated->name} updated.");
     }
 
     public function destroy(Product $product): RedirectResponse
     {
-        $imagePaths = [$product->primary_image, ...($product->gallery_images ?? [])];
-
-        $product->delete();
-
-        $this->webpImageService->deleteMany($imagePaths);
+        $this->productService->delete($product);
 
         return back()->with('success', 'Product deleted.');
     }
@@ -165,6 +83,7 @@ class AdminProductController extends Controller
             'description' => ['nullable', 'string', 'max:2000'],
             'price_idr' => ['required', 'integer', 'min:1000'],
             'primary_image' => ['nullable', 'string', 'max:255'],
+            'primary_media_id' => ['nullable', 'integer', 'exists:media_assets,id'],
             'primary_image_file' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp,gif', 'max:5120'],
             'gallery_images' => ['nullable', 'array'],
             'gallery_images.*' => ['nullable', 'string', 'max:255'],
@@ -182,136 +101,22 @@ class AdminProductController extends Controller
     }
 
     /**
-     * @param  array<string, mixed>  $validated
-     * @param  array<int, string>  $storedPaths
+     * @param  UploadedFile|array<int, UploadedFile|null>|null  $files
+     * @return array<int, UploadedFile>
      */
-    private function resolvePrimaryImage(
-        array $validated,
-        Request $request,
-        ?string $fallback,
-        array &$storedPaths,
-    ): string {
-        $file = $request->file('primary_image_file');
-
-        if ($file instanceof UploadedFile) {
-            return $this->storeUploadedImage($file, 'primary_image_file', $storedPaths);
-        }
-
-        $path = trim((string) ($validated['primary_image'] ?? ''));
-
-        return $path !== '' ? $path : (string) $fallback;
-    }
-
-    /**
-     * @param  array<string, mixed>  $validated
-     * @param  array<int, string>  $fallback
-     * @param  array<int, string>  $storedPaths
-     * @return array<int, string>
-     */
-    private function resolveGalleryImages(
-        array $validated,
-        Request $request,
-        array $fallback,
-        array &$storedPaths,
-    ): array {
-        $existing = array_key_exists('gallery_images', $validated)
-            ? (array) $validated['gallery_images']
-            : $fallback;
-
-        $images = array_values(array_filter(
-            array_map(fn ($path) => trim((string) $path), $existing),
-            fn (string $path) => $path !== '',
-        ));
-
-        $files = $request->file('gallery_image_files', []);
-
+    private function normalizeUploadedFiles(UploadedFile|array|null $files): array
+    {
         if ($files instanceof UploadedFile) {
-            $files = [$files];
+            return [$files];
         }
 
-        foreach ((array) $files as $index => $file) {
-            if (! $file instanceof UploadedFile) {
-                continue;
-            }
-
-            $images[] = $this->storeUploadedImage(
-                $file,
-                "gallery_image_files.{$index}",
-                $storedPaths,
-            );
+        if (! is_array($files)) {
+            return [];
         }
 
-        return array_values(array_unique($images));
-    }
-
-    /**
-     * @param  array<int, string>  $storedPaths
-     */
-    private function storeUploadedImage(
-        UploadedFile $file,
-        string $errorKey,
-        array &$storedPaths,
-    ): string {
-        try {
-            $path = $this->webpImageService->store($file);
-        } catch (Throwable $exception) {
-            Log::error('Product image upload failed while converting to WebP.', [
-                'field' => $errorKey,
-                'original_name' => $file->getClientOriginalName(),
-                'mime' => $file->getMimeType(),
-                'size' => $file->getSize(),
-                'error' => $exception->getMessage(),
-                'source' => $exception->getFile().':'.$exception->getLine(),
-                'exception' => $exception,
-            ]);
-
-            throw ValidationException::withMessages([
-                $errorKey => 'The image could not be processed. Check storage/logs/laravel.log for details.',
-            ]);
-        }
-
-        $storedPaths[] = $path;
-
-        return $path;
-    }
-
-    /**
-     * @param  array<int, string|null>  $oldPaths
-     * @param  array<int, string>  $newPaths
-     */
-    private function deleteReplacedImages(array $oldPaths, array $newPaths): void
-    {
-        $newPaths = array_values(array_unique($newPaths));
-
-        $removedPaths = array_filter(
-            $oldPaths,
-            fn (?string $path) => $path !== null && $path !== '' && ! in_array($path, $newPaths, true),
-        );
-
-        $this->webpImageService->deleteMany($removedPaths);
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $variants
-     */
-    private function syncVariants(Product $product, array $variants): void
-    {
-        $keptIds = [];
-
-        foreach ($variants as $variantData) {
-            $variant = ProductVariant::updateOrCreate(
-                [
-                    'product_id' => $product->id,
-                    'size_label' => $variantData['size_label'],
-                ],
-                [
-                    'stock' => (int) $variantData['stock'],
-                    'is_available' => (bool) ($variantData['is_available'] ?? true),
-                ]
-            );
-            $keptIds[] = $variant->id;
-        }
-
-        $product->variants()->whereNotIn('id', $keptIds)->delete();
+        return array_values(array_filter(
+            $files,
+            fn (mixed $file): bool => $file instanceof UploadedFile,
+        ));
     }
 }

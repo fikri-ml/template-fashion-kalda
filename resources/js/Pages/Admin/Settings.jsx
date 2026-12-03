@@ -1,0 +1,392 @@
+import { Head, useForm } from '@inertiajs/react';
+import { Plus, Trash2 } from 'lucide-react';
+import AdminLayout from '../../Layouts/AdminLayout';
+
+export default function Settings({ settings = {}, shippingOptions = [], paymentOptions = [] }) {
+    const { data, setData, put, processing, errors } = useForm({
+        brand: {
+            name: settings['brand.name'] ?? 'KALDA',
+            tagline: settings['brand.tagline'] ?? '',
+            about_title: settings['brand.about_title'] ?? 'About',
+            about_body: settings['brand.about_body'] ?? '',
+            about_bullets: settings['brand.about_bullets'] ?? [],
+            location_label: settings['brand.location_label'] ?? '',
+            copyright_text: settings['brand.copyright_text'] ?? '',
+        },
+        editorial: {
+            lookbook_eyebrow: settings['editorial.lookbook_eyebrow'] ?? '',
+            lookbook_title: settings['editorial.lookbook_title'] ?? 'Lookbook',
+            sneaker_eyebrow: settings['editorial.sneaker_eyebrow'] ?? '',
+            sneaker_title: settings['editorial.sneaker_title'] ?? 'Sneakers',
+            faq_eyebrow: settings['editorial.faq_eyebrow'] ?? '',
+            faq_title: settings['editorial.faq_title'] ?? 'FAQ',
+            faq_subtitle: settings['editorial.faq_subtitle'] ?? '',
+        },
+        contact: {
+            whatsapp_number: settings['contact.whatsapp_number'] ?? '',
+            whatsapp_display: settings['contact.whatsapp_display'] ?? '',
+            whatsapp_default_message: settings['contact.whatsapp_default_message'] ?? '',
+            email: settings['contact.email'] ?? '',
+            hours: settings['contact.hours'] ?? '',
+            appointment_note: settings['contact.appointment_note'] ?? '',
+            social_links: settings['contact.social_links'] ?? [],
+        },
+        seo: {
+            meta_title: settings['seo.meta_title'] ?? '',
+            meta_description: settings['seo.meta_description'] ?? '',
+        },
+        shipping_options: shippingOptions.length > 0 ? shippingOptions : [
+            { code: 'regular', label: 'Regular Delivery (2–4 days)', cost_idr: 15000, is_active: true, sort_order: 1 },
+        ],
+        payment_options: paymentOptions.length > 0 ? paymentOptions : [
+            { code: 'va_bca', label: 'BCA Virtual Account', hint: 'Simulated VA transfer', is_active: true, sort_order: 1 },
+        ],
+    });
+
+    const updateGroup = (group, field, value) => {
+        setData(group, {
+            ...data[group],
+            [field]: value,
+        });
+    };
+
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        put('/admin/settings', { preserveScroll: true });
+    };
+
+    const addShippingOption = () => {
+        setData('shipping_options', [
+            ...data.shipping_options,
+            {
+                code: '',
+                label: '',
+                cost_idr: 0,
+                is_active: true,
+                sort_order: data.shipping_options.length + 1,
+            },
+        ]);
+    };
+
+    const updateShippingOption = (index, field, value) => {
+        const next = [...data.shipping_options];
+        next[index] = { ...next[index], [field]: value };
+        setData('shipping_options', next);
+    };
+
+    const removeShippingOption = (index) => {
+        if (data.shipping_options.length <= 1) return;
+        setData('shipping_options', data.shipping_options.filter((_, idx) => idx !== index));
+    };
+
+    const addPaymentOption = () => {
+        setData('payment_options', [
+            ...data.payment_options,
+            {
+                code: '',
+                label: '',
+                hint: '',
+                is_active: true,
+                sort_order: data.payment_options.length + 1,
+            },
+        ]);
+    };
+
+    const updatePaymentOption = (index, field, value) => {
+        const next = [...data.payment_options];
+        next[index] = { ...next[index], [field]: value };
+        setData('payment_options', next);
+    };
+
+    const removePaymentOption = (index) => {
+        if (data.payment_options.length <= 1) return;
+        setData('payment_options', data.payment_options.filter((_, idx) => idx !== index));
+    };
+
+    return (
+        <AdminLayout title="Site Settings">
+            <Head title="Admin Site Settings" />
+
+            <form onSubmit={handleSubmit} className="space-y-6">
+                <section className="surface-card p-6">
+                    <h2 className="text-base font-semibold text-ink">Brand &amp; Editorial Copy</h2>
+                    <p className="mt-1 text-xs text-muted">
+                        Controls storefront identity, footer about copy, and section headings.
+                    </p>
+
+                    <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div>
+                            <label className="field-label">Brand name</label>
+                            <input
+                                type="text"
+                                value={data.brand.name}
+                                onChange={(e) => updateGroup('brand', 'name', e.target.value)}
+                                className="field-input"
+                                required
+                            />
+                            {errors['brand.name'] && <p className="field-error">{errors['brand.name']}</p>}
+                        </div>
+                        <div>
+                            <label className="field-label">Location label</label>
+                            <input
+                                type="text"
+                                value={data.brand.location_label}
+                                onChange={(e) => updateGroup('brand', 'location_label', e.target.value)}
+                                className="field-input"
+                            />
+                        </div>
+                        <div className="sm:col-span-2">
+                            <label className="field-label">Tagline</label>
+                            <input
+                                type="text"
+                                value={data.brand.tagline}
+                                onChange={(e) => updateGroup('brand', 'tagline', e.target.value)}
+                                className="field-input"
+                            />
+                        </div>
+                        <div className="sm:col-span-2">
+                            <label className="field-label">About body</label>
+                            <textarea
+                                rows={3}
+                                value={data.brand.about_body}
+                                onChange={(e) => updateGroup('brand', 'about_body', e.target.value)}
+                                className="field-input"
+                            />
+                        </div>
+                        <div className="sm:col-span-2">
+                            <label className="field-label">Copyright text</label>
+                            <input
+                                type="text"
+                                value={data.brand.copyright_text}
+                                onChange={(e) => updateGroup('brand', 'copyright_text', e.target.value)}
+                                className="field-input"
+                            />
+                        </div>
+                    </div>
+                </section>
+
+                <section className="surface-card p-6">
+                    <h2 className="text-base font-semibold text-ink">Contact &amp; SEO</h2>
+                    <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div>
+                            <label className="field-label">WhatsApp number (62…)</label>
+                            <input
+                                type="text"
+                                value={data.contact.whatsapp_number}
+                                onChange={(e) => updateGroup('contact', 'whatsapp_number', e.target.value)}
+                                className="field-input"
+                                required
+                            />
+                            {errors['contact.whatsapp_number'] && (
+                                <p className="field-error">{errors['contact.whatsapp_number']}</p>
+                            )}
+                        </div>
+                        <div>
+                            <label className="field-label">WhatsApp display</label>
+                            <input
+                                type="text"
+                                value={data.contact.whatsapp_display}
+                                onChange={(e) => updateGroup('contact', 'whatsapp_display', e.target.value)}
+                                className="field-input"
+                            />
+                        </div>
+                        <div>
+                            <label className="field-label">Studio email</label>
+                            <input
+                                type="email"
+                                value={data.contact.email}
+                                onChange={(e) => updateGroup('contact', 'email', e.target.value)}
+                                className="field-input"
+                                required
+                            />
+                            {errors['contact.email'] && <p className="field-error">{errors['contact.email']}</p>}
+                        </div>
+                        <div>
+                            <label className="field-label">Operating hours</label>
+                            <input
+                                type="text"
+                                value={data.contact.hours}
+                                onChange={(e) => updateGroup('contact', 'hours', e.target.value)}
+                                className="field-input"
+                            />
+                        </div>
+                        <div>
+                            <label className="field-label">Default SEO meta title</label>
+                            <input
+                                type="text"
+                                value={data.seo.meta_title}
+                                onChange={(e) => updateGroup('seo', 'meta_title', e.target.value)}
+                                className="field-input"
+                            />
+                        </div>
+                        <div>
+                            <label className="field-label">Default SEO meta description</label>
+                            <input
+                                type="text"
+                                value={data.seo.meta_description}
+                                onChange={(e) => updateGroup('seo', 'meta_description', e.target.value)}
+                                className="field-input"
+                            />
+                        </div>
+                    </div>
+                </section>
+
+                <section className="surface-card p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 className="text-base font-semibold text-ink">Shipping Methods</h2>
+                            <p className="mt-1 text-xs text-muted">
+                                Dynamically served on storefront checkout and validated on order placement.
+                            </p>
+                        </div>
+                        <button type="button" onClick={addShippingOption} className="btn-secondary py-2 text-xs">
+                            <Plus className="h-3.5 w-3.5" />
+                            Add shipping
+                        </button>
+                    </div>
+
+                    <div className="mt-4 space-y-3">
+                        {data.shipping_options.map((opt, idx) => (
+                            <div
+                                key={idx}
+                                className="grid grid-cols-1 gap-3 rounded-md border border-line bg-canvas p-3.5 sm:grid-cols-12 sm:items-end"
+                            >
+                                <div className="sm:col-span-3">
+                                    <label className="field-label">Code</label>
+                                    <input
+                                        type="text"
+                                        value={opt.code}
+                                        onChange={(e) => updateShippingOption(idx, 'code', e.target.value)}
+                                        className="field-input"
+                                        required
+                                    />
+                                </div>
+                                <div className="sm:col-span-4">
+                                    <label className="field-label">Label</label>
+                                    <input
+                                        type="text"
+                                        value={opt.label}
+                                        onChange={(e) => updateShippingOption(idx, 'label', e.target.value)}
+                                        className="field-input"
+                                        required
+                                    />
+                                </div>
+                                <div className="sm:col-span-2">
+                                    <label className="field-label">Cost (IDR)</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={opt.cost_idr}
+                                        onChange={(e) => updateShippingOption(idx, 'cost_idr', Number(e.target.value))}
+                                        className="field-input"
+                                        required
+                                    />
+                                </div>
+                                <div className="flex items-center justify-between gap-2 sm:col-span-3">
+                                    <label className="flex items-center gap-2 text-xs font-medium text-ink">
+                                        <input
+                                            type="checkbox"
+                                            checked={Boolean(opt.is_active)}
+                                            onChange={(e) => updateShippingOption(idx, 'is_active', e.target.checked)}
+                                            className="accent-ink"
+                                        />
+                                        Active
+                                    </label>
+                                    <button
+                                        type="button"
+                                        onClick={() => removeShippingOption(idx)}
+                                        disabled={data.shipping_options.length <= 1}
+                                        className="rounded-md p-2 text-muted hover:bg-terracotta-soft hover:text-terracotta disabled:opacity-40"
+                                        aria-label="Remove shipping option"
+                                    >
+                                        <Trash2 className="h-4 w-4" />
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+
+                <section className="surface-card p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 className="text-base font-semibold text-ink">Payment Options</h2>
+                            <p className="mt-1 text-xs text-muted">
+                                Displayed on checkout and recorded on customer orders.
+                            </p>
+                        </div>
+                        <button type="button" onClick={addPaymentOption} className="btn-secondary py-2 text-xs">
+                            <Plus className="h-3.5 w-3.5" />
+                            Add payment
+                        </button>
+                    </div>
+
+                    <div className="mt-4 space-y-3">
+                        {data.payment_options.map((opt, idx) => (
+                            <div
+                                key={idx}
+                                className="grid grid-cols-1 gap-3 rounded-md border border-line bg-canvas p-3.5 sm:grid-cols-12 sm:items-end"
+                            >
+                                <div className="sm:col-span-2">
+                                    <label className="field-label">Code</label>
+                                    <input
+                                        type="text"
+                                        value={opt.code}
+                                        onChange={(e) => updatePaymentOption(idx, 'code', e.target.value)}
+                                        className="field-input"
+                                        required
+                                    />
+                                </div>
+                                <div className="sm:col-span-4">
+                                    <label className="field-label">Label</label>
+                                    <input
+                                        type="text"
+                                        value={opt.label}
+                                        onChange={(e) => updatePaymentOption(idx, 'label', e.target.value)}
+                                        className="field-input"
+                                        required
+                                    />
+                                </div>
+                                <div className="sm:col-span-3">
+                                    <label className="field-label">Hint</label>
+                                    <input
+                                        type="text"
+                                        value={opt.hint ?? ''}
+                                        onChange={(e) => updatePaymentOption(idx, 'hint', e.target.value)}
+                                        className="field-input"
+                                    />
+                                </div>
+                                <div className="flex items-center justify-between gap-2 sm:col-span-3">
+                                    <label className="flex items-center gap-2 text-xs font-medium text-ink">
+                                        <input
+                                            type="checkbox"
+                                            checked={Boolean(opt.is_active)}
+                                            onChange={(e) => updatePaymentOption(idx, 'is_active', e.target.checked)}
+                                            className="accent-ink"
+                                        />
+                                        Active
+                                    </label>
+                                    <button
+                                        type="button"
+                                        onClick={() => removePaymentOption(idx)}
+                                        disabled={data.payment_options.length <= 1}
+                                        className="rounded-md p-2 text-muted hover:bg-terracotta-soft hover:text-terracotta disabled:opacity-40"
+                                        aria-label="Remove payment option"
+                                    >
+                                        <Trash2 className="h-4 w-4" />
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+
+                <div className="flex justify-end">
+                    <button type="submit" disabled={processing} className="btn-primary">
+                        {processing ? 'Saving…' : 'Save settings'}
+                    </button>
+                </div>
+            </form>
+        </AdminLayout>
+    );
+}

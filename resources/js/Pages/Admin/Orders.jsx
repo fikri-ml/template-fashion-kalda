@@ -1,6 +1,8 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { ClipboardList } from 'lucide-react';
 import { useState } from 'react';
+import AdminFilterBar from '../../Components/AdminFilterBar';
+import AdminPagination from '../../Components/AdminPagination';
 import AdminLayout from '../../Layouts/AdminLayout';
 import { formatIdr } from '../../utils/formatIdr';
 import { labelize, titleCase } from '../../utils/formatText';
@@ -23,6 +25,7 @@ function statusTone(status) {
 function OrderRow({ order, orderStatuses, paymentStatuses }) {
     const [status, setStatus] = useState(order.status);
     const [paymentStatus, setPaymentStatus] = useState(order.payment_status);
+    const [trackingNumber, setTrackingNumber] = useState(order.tracking_number ?? '');
     const [saving, setSaving] = useState(false);
 
     const handleUpdate = (e) => {
@@ -30,7 +33,11 @@ function OrderRow({ order, orderStatuses, paymentStatuses }) {
         setSaving(true);
         router.patch(
             `/admin/orders/${order.id}/status`,
-            { status, payment_status: paymentStatus },
+            {
+                status,
+                payment_status: paymentStatus,
+                tracking_number: trackingNumber.trim() || null,
+            },
             {
                 preserveScroll: true,
                 onFinish: () => setSaving(false),
@@ -114,6 +121,23 @@ function OrderRow({ order, orderStatuses, paymentStatuses }) {
                         </select>
                     </div>
 
+                    <div>
+                        <label
+                            htmlFor={`tracking-${order.id}`}
+                            className="mb-1 block text-[11px] font-medium text-muted"
+                        >
+                            Tracking no.
+                        </label>
+                        <input
+                            id={`tracking-${order.id}`}
+                            type="text"
+                            value={trackingNumber}
+                            onChange={(e) => setTrackingNumber(e.target.value)}
+                            placeholder="Optional"
+                            className="w-36 rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
+                        />
+                    </div>
+
                     <button type="submit" disabled={saving} className="btn-primary px-4 py-2 text-sm">
                         {saving ? 'Saving…' : 'Update'}
                     </button>
@@ -146,12 +170,48 @@ function OrderRow({ order, orderStatuses, paymentStatuses }) {
     );
 }
 
-export default function Orders({ orders = [], orderStatuses = [], paymentStatuses = [] }) {
+export default function Orders({ orders = [], filters = {}, orderStatuses = [], paymentStatuses = [] }) {
+    const { errors } = usePage().props;
+    const orderRows = Array.isArray(orders) ? orders : (orders?.data ?? []);
+
     return (
         <AdminLayout title="Orders">
             <Head title="Admin Orders" />
 
-            {orders.length === 0 ? (
+            {(errors?.status || errors?.payment_status) && (
+                <div
+                    role="alert"
+                    className="mb-6 rounded-md border border-terracotta/20 bg-terracotta-soft px-4 py-3 text-sm text-terracotta"
+                >
+                    {errors.status || errors.payment_status}
+                </div>
+            )}
+
+            <AdminFilterBar
+                routeUrl="/admin/orders"
+                filters={filters}
+                searchPlaceholder="Search order #, customer, email…"
+                selects={[
+                    {
+                        name: 'status',
+                        label: 'Order status',
+                        options: [
+                            { value: 'all', label: 'All order status' },
+                            ...orderStatuses.map((s) => ({ value: s, label: labelize(s) })),
+                        ],
+                    },
+                    {
+                        name: 'payment_status',
+                        label: 'Payment status',
+                        options: [
+                            { value: 'all', label: 'All payment' },
+                            ...paymentStatuses.map((p) => ({ value: p, label: labelize(p) })),
+                        ],
+                    },
+                ]}
+            />
+
+            {orderRows.length === 0 ? (
                 <div className="rounded-lg border border-line bg-surface p-12 text-center">
                     <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-subtle text-muted">
                         <ClipboardList className="h-5 w-5" strokeWidth={1.6} />
@@ -163,7 +223,7 @@ export default function Orders({ orders = [], orderStatuses = [], paymentStatuse
                 </div>
             ) : (
                 <div className="space-y-4">
-                    {orders.map((order) => (
+                    {orderRows.map((order) => (
                         <OrderRow
                             key={order.id}
                             order={order}
@@ -173,6 +233,8 @@ export default function Orders({ orders = [], orderStatuses = [], paymentStatuse
                     ))}
                 </div>
             )}
+
+            {!Array.isArray(orders) && <AdminPagination paginator={orders} />}
         </AdminLayout>
     );
 }

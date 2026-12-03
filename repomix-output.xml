@@ -32,7 +32,7 @@ The content is organized as follows:
 <notes>
 - Some files may have been excluded based on .gitignore rules and Repomix's configuration
 - Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
-- Only files matching these patterns are included: composer.json, routes/**, app/**, database/migrations/**, resources/views/**
+- Only files matching these patterns are included: composer.json, routes/*, app/, database/migrations/, resources/views/*
 - Files matching patterns in .gitignore are excluded
 - Files matching default ignore patterns are excluded
 - Files are sorted by Git change count (files with more changes are at the bottom)
@@ -48,6 +48,7 @@ app/
   Http/
     Controllers/
       Admin/
+        AdminAccountController.php
         AdminAuthController.php
         AdminLookController.php
         AdminOrderController.php
@@ -71,6 +72,7 @@ app/
     AppServiceProvider.php
   Services/
     BagService.php
+    WebpImageService.php
 database/
   migrations/
     0001_01_01_000000_create_users_table.php
@@ -429,7 +431,7 @@ SVG;
 }
 </file>
 
-<file path="app/Http/Controllers/Admin/AdminAuthController.php">
+<file path="app/Http/Controllers/Admin/AdminAccountController.php">
 <?php
 
 namespace App\Http\Controllers\Admin;
@@ -437,57 +439,24 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\ValidationException;
-use Inertia\Inertia;
-use Inertia\Response;
+use Illuminate\Support\Facades\Hash;
 
-class AdminAuthController extends Controller
+class AdminAccountController extends Controller
 {
-    public function showLogin(Request $request): Response|RedirectResponse
+    public function updatePassword(Request $request): RedirectResponse
     {
-        if ($request->user()?->isAdmin()) {
-            return redirect()->route('admin.products.index');
-        }
-
-        return Inertia::render('Admin/Login');
-    }
-
-    public function login(Request $request): RedirectResponse
-    {
-        $credentials = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string'],
+        $validated = $request->validate([
+            'current_password' => ['required', 'string', 'current_password'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
-            throw ValidationException::withMessages([
-                'email' => 'Invalid email or password.',
-            ]);
-        }
-
-        if (! $request->user()?->isAdmin()) {
-            Auth::logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
-
-            throw ValidationException::withMessages([
-                'email' => 'This account does not have admin access.',
-            ]);
-        }
+        $request->user()->forceFill([
+            'password' => Hash::make($validated['password']),
+        ])->save();
 
         $request->session()->regenerate();
 
-        return redirect()->route('admin.products.index');
-    }
-
-    public function logout(Request $request): RedirectResponse
-    {
-        Auth::logout();
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
-
-        return redirect()->route('admin.login');
+        return back()->with('success', 'Your password has been updated.');
     }
 }
 </file>
@@ -679,149 +648,6 @@ class AdminOrderController extends Controller
         $order->update($validated);
 
         return back()->with('success', "Order {$order->order_number} updated.");
-    }
-}
-</file>
-
-<file path="app/Http/Controllers/Admin/AdminProductController.php">
-<?php
-
-namespace App\Http\Controllers\Admin;
-
-use App\Http\Controllers\Controller;
-use App\Models\Product;
-use App\Models\ProductVariant;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
-use Inertia\Inertia;
-use Inertia\Response;
-
-class AdminProductController extends Controller
-{
-    public function index(): Response
-    {
-        $products = Product::query()
-            ->orderBy('sort_order')
-            ->orderByDesc('id')
-            ->with(['variants' => fn ($q) => $q->orderBy('id')])
-            ->get();
-
-        return Inertia::render('Admin/Products', [
-            'products' => $products,
-        ]);
-    }
-
-    public function store(Request $request): RedirectResponse
-    {
-        $validated = $this->validateProduct($request);
-
-        DB::transaction(function () use ($validated): void {
-            $product = Product::create([
-                'sku' => $validated['sku'],
-                'name' => $validated['name'],
-                'slug' => $validated['slug'] ?: Str::slug($validated['name']),
-                'category' => $validated['category'],
-                'eyebrow' => $validated['eyebrow'],
-                'description' => $validated['description'] ?? null,
-                'price_idr' => $validated['price_idr'],
-                'primary_image' => $validated['primary_image'],
-                'gallery_images' => $validated['gallery_images'] ?: [$validated['primary_image']],
-                'is_featured_sneaker' => (bool) ($validated['is_featured_sneaker'] ?? false),
-                'is_active' => (bool) ($validated['is_active'] ?? true),
-                'sort_order' => (int) ($validated['sort_order'] ?? 0),
-            ]);
-
-            $this->syncVariants($product, $validated['variants']);
-        });
-
-        return back()->with('success', 'Product created.');
-    }
-
-    public function update(Request $request, Product $product): RedirectResponse
-    {
-        $validated = $this->validateProduct($request, $product->id);
-
-        DB::transaction(function () use ($product, $validated): void {
-            $product->update([
-                'sku' => $validated['sku'],
-                'name' => $validated['name'],
-                'slug' => $validated['slug'] ?: Str::slug($validated['name']),
-                'category' => $validated['category'],
-                'eyebrow' => $validated['eyebrow'],
-                'description' => $validated['description'] ?? null,
-                'price_idr' => $validated['price_idr'],
-                'primary_image' => $validated['primary_image'],
-                'gallery_images' => $validated['gallery_images'] ?: [$validated['primary_image']],
-                'is_featured_sneaker' => (bool) ($validated['is_featured_sneaker'] ?? false),
-                'is_active' => (bool) ($validated['is_active'] ?? true),
-                'sort_order' => (int) ($validated['sort_order'] ?? 0),
-            ]);
-
-            $this->syncVariants($product, $validated['variants']);
-        });
-
-        return back()->with('success', "Product {$product->name} updated.");
-    }
-
-    public function destroy(Product $product): RedirectResponse
-    {
-        $product->delete();
-
-        return back()->with('success', 'Product deleted.');
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function validateProduct(Request $request, ?int $ignoreId = null): array
-    {
-        return $request->validate([
-            'sku' => ['required', 'string', 'max:64', Rule::unique('products', 'sku')->ignore($ignoreId)],
-            'name' => ['required', 'string', 'max:160'],
-            'slug' => ['nullable', 'string', 'max:180', Rule::unique('products', 'slug')->ignore($ignoreId)],
-            'category' => ['required', 'string', Rule::in(['footwear', 'tops', 'outerwear', 'bottoms', 'accessories'])],
-            'eyebrow' => ['required', 'string', 'max:80'],
-            'description' => ['nullable', 'string', 'max:2000'],
-            'price_idr' => ['required', 'integer', 'min:1000'],
-            'primary_image' => ['required', 'string', 'max:255'],
-            'gallery_images' => ['nullable', 'array'],
-            'gallery_images.*' => ['string', 'max:255'],
-            'is_featured_sneaker' => ['boolean'],
-            'is_active' => ['boolean'],
-            'sort_order' => ['nullable', 'integer', 'min:0'],
-            'variants' => ['required', 'array', 'min:1'],
-            'variants.*.id' => ['nullable', 'integer'],
-            'variants.*.size_label' => ['required', 'string', 'max:16'],
-            'variants.*.stock' => ['required', 'integer', 'min:0'],
-            'variants.*.is_available' => ['boolean'],
-        ]);
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $variants
-     */
-    private function syncVariants(Product $product, array $variants): void
-    {
-        $keptIds = [];
-
-        foreach ($variants as $variantData) {
-            $variant = ProductVariant::updateOrCreate(
-                [
-                    'product_id' => $product->id,
-                    'size_label' => $variantData['size_label'],
-                ],
-                [
-                    'stock' => (int) $variantData['stock'],
-                    'is_available' => (bool) ($variantData['is_available'] ?? true),
-                ]
-            );
-            $keptIds[] = $variant->id;
-        }
-
-        $product->variants()->whereNotIn('id', $keptIds)->delete();
     }
 }
 </file>
@@ -1862,6 +1688,550 @@ class BagService
 }
 </file>
 
+<file path="app/Services/WebpImageService.php">
+<?php
+
+namespace App\Services;
+
+use GdImage;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use RuntimeException;
+use Symfony\Component\Process\Process;
+use Throwable;
+
+class WebpImageService
+{
+    public const DEFAULT_QUALITY = 80;
+
+    public const DEFAULT_MAX_WIDTH = 1400;
+
+    /**
+     * Directory (relative to public_path) where product WebP images are stored.
+     */
+    public const PUBLIC_DIRECTORY = 'images/products';
+
+    /**
+     * Convert an uploaded image to WebP and store it in public/images/products.
+     *
+     * @return string Public URL path (e.g. /images/products/example.webp).
+     */
+    public function store(
+        UploadedFile $file,
+        int $quality = self::DEFAULT_QUALITY,
+        int $maxWidth = self::DEFAULT_MAX_WIDTH,
+    ): string {
+        $contents = $this->convertToWebp($file, $quality, $maxWidth);
+
+        if ($contents === '') {
+            throw new RuntimeException('The WebP conversion produced an empty file.');
+        }
+
+        $directory = public_path(self::PUBLIC_DIRECTORY);
+        File::ensureDirectoryExists($directory);
+
+        $filename = $this->filename($file);
+        $absolutePath = $directory.DIRECTORY_SEPARATOR.$filename;
+
+        if (File::put($absolutePath, $contents) === false) {
+            throw new RuntimeException("Unable to store the converted image at [{$absolutePath}].");
+        }
+
+        clearstatcache(true, $absolutePath);
+
+        $size = is_file($absolutePath) ? (int) filesize($absolutePath) : 0;
+
+        if ($size <= 0) {
+            File::delete($absolutePath);
+
+            throw new RuntimeException("The stored WebP image is empty or missing at [{$absolutePath}].");
+        }
+
+        return '/'.self::PUBLIC_DIRECTORY.'/'.$filename;
+    }
+
+    /**
+     * Delete a managed product image. Only .webp files directly inside
+     * public/images/products are ever removed.
+     */
+    public function delete(?string $path): bool
+    {
+        $absolutePath = $this->managedImagePath($path);
+
+        if ($absolutePath === null || ! is_file($absolutePath)) {
+            return false;
+        }
+
+        return @unlink($absolutePath);
+    }
+
+    /**
+     * @param  iterable<int|string, string|null>  $paths
+     */
+    public function deleteMany(iterable $paths): void
+    {
+        foreach ($paths as $path) {
+            $this->delete($path);
+        }
+    }
+
+    /**
+     * Convert an image to WebP contents using the first available driver.
+     *
+     * Tries Imagick, GD (with WebP support), then the cwebp CLI. Each failed
+     * attempt is logged so the actual cause can be diagnosed from the logs.
+     */
+    private function convertToWebp(UploadedFile $file, int $quality, int $maxWidth): string
+    {
+        $quality = max(0, min(100, $quality));
+
+        $drivers = [];
+
+        if ($this->imagickSupportsWebp()) {
+            $drivers['imagick'] = fn (): string => $this->convertWithImagick($file, $quality, $maxWidth);
+        }
+
+        if ($this->gdSupportsWebp()) {
+            $drivers['gd'] = fn (): string => $this->convertWithGd($file, $quality, $maxWidth);
+        }
+
+        if ($this->cwebpBinary() !== null) {
+            $drivers['cwebp'] = fn (): string => $this->convertWithCwebp($file, $quality, $maxWidth);
+        }
+
+        if ($drivers === []) {
+            Log::error('WebP conversion failed: no supported conversion driver is available.', [
+                'original_name' => $file->getClientOriginalName(),
+                'mime' => $file->getMimeType(),
+                'size' => $file->getSize(),
+                'imagick_loaded' => extension_loaded('imagick'),
+                'gd_webp' => function_exists('imagewebp'),
+                'cwebp' => 'not found',
+            ]);
+
+            throw new RuntimeException(
+                'WebP conversion is unavailable. Enable GD with WebP support, install Imagick with WebP support, or make the cwebp binary available.',
+            );
+        }
+
+        $errors = [];
+        $lastException = null;
+
+        foreach ($drivers as $driver => $convert) {
+            try {
+                $contents = $convert();
+
+                if (! is_string($contents) || $contents === '') {
+                    throw new RuntimeException("The {$driver} driver returned empty WebP output.");
+                }
+
+                return $contents;
+            } catch (Throwable $exception) {
+                $errors[$driver] = $exception->getMessage();
+                $lastException = $exception;
+
+                Log::warning('WebP conversion attempt failed.', [
+                    'driver' => $driver,
+                    'original_name' => $file->getClientOriginalName(),
+                    'mime' => $file->getMimeType(),
+                    'size' => $file->getSize(),
+                    'error' => $exception->getMessage(),
+                    'source' => $exception->getFile().':'.$exception->getLine(),
+                    'exception' => $exception,
+                ]);
+            }
+        }
+
+        $details = collect($errors)
+            ->map(fn (string $message, string $driver): string => "{$driver}: {$message}")
+            ->implode(' | ');
+
+        Log::error('WebP conversion failed for uploaded image.', [
+            'original_name' => $file->getClientOriginalName(),
+            'mime' => $file->getMimeType(),
+            'size' => $file->getSize(),
+            'attempts' => $errors,
+            'exception' => $lastException,
+        ]);
+
+        throw new RuntimeException(
+            'Unable to convert the uploaded image to WebP. '.$details,
+            0,
+            $lastException,
+        );
+    }
+
+    private function convertWithImagick(UploadedFile $file, int $quality, int $maxWidth): string
+    {
+        $image = new \Imagick;
+
+        try {
+            $image->readImage($file->getRealPath());
+            $image->setIteratorIndex(0);
+
+            if ($maxWidth > 0 && $image->getImageWidth() > $maxWidth) {
+                $image->resizeImage($maxWidth, 0, \Imagick::FILTER_LANCZOS, 1);
+            }
+
+            $image->setImageFormat('webp');
+            $image->setImageCompressionQuality($quality);
+
+            $blob = $image->getImageBlob();
+
+            if ($blob === '') {
+                throw new RuntimeException('Imagick returned empty WebP output.');
+            }
+
+            return $blob;
+        } catch (Throwable $exception) {
+            throw new RuntimeException('Unable to convert the image to WebP with Imagick.', 0, $exception);
+        } finally {
+            $image->clear();
+        }
+    }
+
+    private function convertWithGd(UploadedFile $file, int $quality, int $maxWidth): string
+    {
+        $contents = file_get_contents($file->getRealPath());
+
+        if ($contents === false) {
+            throw new RuntimeException('Unable to read the uploaded image.');
+        }
+
+        $image = @imagecreatefromstring($contents);
+
+        if (! $image instanceof GdImage) {
+            throw new RuntimeException('Unable to decode the uploaded image with GD.');
+        }
+
+        try {
+            $image = $this->resizeGdImage($image, $maxWidth);
+
+            if (function_exists('imagepalettetotruecolor') && ! imageistruecolor($image)) {
+                imagepalettetotruecolor($image);
+            }
+
+            imagealphablending($image, false);
+            imagesavealpha($image, true);
+
+            ob_start();
+            $encoded = imagewebp($image, null, $quality);
+            $webp = ob_get_clean();
+
+            if (! $encoded || ! is_string($webp) || $webp === '') {
+                throw new RuntimeException('Unable to encode the image as WebP with GD.');
+            }
+
+            return $webp;
+        } finally {
+            imagedestroy($image);
+        }
+    }
+
+    /**
+     * Convert the image using the cwebp CLI. GIF inputs are first converted to a
+     * temporary PNG because cwebp does not decode GIF directly.
+     */
+    private function convertWithCwebp(UploadedFile $file, int $quality, int $maxWidth): string
+    {
+        $binary = $this->cwebpBinary();
+
+        if ($binary === null) {
+            throw new RuntimeException('The cwebp binary could not be found.');
+        }
+
+        $inputPath = $file->getRealPath();
+
+        if (! is_string($inputPath) || ! is_file($inputPath) || ! is_readable($inputPath)) {
+            throw new RuntimeException('The uploaded image is not readable on disk.');
+        }
+
+        $temporaryInput = null;
+        $outputPath = tempnam(sys_get_temp_dir(), 'kalda-webp-out-');
+
+        if ($outputPath === false) {
+            throw new RuntimeException('Unable to create a temporary file for WebP conversion.');
+        }
+
+        try {
+            $sourcePath = $inputPath;
+
+            if ($this->isGif($file)) {
+                $temporaryInput = $this->gifToPng($inputPath);
+                $sourcePath = $temporaryInput;
+            }
+
+            $command = [$binary, '-quiet', '-q', (string) $quality];
+
+            $dimensions = @getimagesize($sourcePath);
+            $sourceWidth = is_array($dimensions) ? (int) ($dimensions[0] ?? 0) : 0;
+
+            if ($maxWidth > 0 && $sourceWidth > $maxWidth) {
+                $command = [...$command, '-resize', (string) $maxWidth, '0'];
+            }
+
+            $command = [...$command, $sourcePath, '-o', $outputPath];
+
+            $this->runCwebp($command);
+
+            clearstatcache(true, $outputPath);
+
+            if (! is_file($outputPath)) {
+                throw new RuntimeException('cwebp did not produce an output file.');
+            }
+
+            $size = filesize($outputPath);
+
+            if ($size === false || $size <= 0) {
+                throw new RuntimeException('cwebp produced an empty output file.');
+            }
+
+            $contents = file_get_contents($outputPath);
+
+            if (! is_string($contents) || $contents === '') {
+                throw new RuntimeException('Unable to read the converted WebP file.');
+            }
+
+            return $contents;
+        } finally {
+            foreach ([$outputPath, $temporaryInput] as $temporaryPath) {
+                if (is_string($temporaryPath) && $temporaryPath !== '' && is_file($temporaryPath)) {
+                    @unlink($temporaryPath);
+                }
+            }
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $command
+     */
+    private function runCwebp(array $command): void
+    {
+        if (class_exists(Process::class)) {
+            $process = new Process($command);
+            $process->setTimeout(60);
+            $process->run();
+
+            if (! $process->isSuccessful()) {
+                throw new RuntimeException(sprintf(
+                    'cwebp failed with exit code %s: %s %s',
+                    $process->getExitCode() ?? 'unknown',
+                    trim($process->getErrorOutput()),
+                    trim($process->getOutput()),
+                ));
+            }
+
+            return;
+        }
+
+        $escaped = implode(' ', array_map('escapeshellarg', $command));
+        $output = [];
+        $exitCode = 0;
+
+        exec($escaped.' 2>&1', $output, $exitCode);
+
+        if ($exitCode !== 0) {
+            throw new RuntimeException(sprintf(
+                'cwebp failed with exit code %d: %s',
+                $exitCode,
+                implode("\n", $output),
+            ));
+        }
+    }
+
+    private function gifToPng(string $gifPath): string
+    {
+        if (! function_exists('imagecreatefromgif') || ! function_exists('imagepng')) {
+            throw new RuntimeException('GD GIF/PNG support is required to convert GIF uploads with cwebp.');
+        }
+
+        $image = @imagecreatefromgif($gifPath);
+
+        if (! $image instanceof GdImage) {
+            throw new RuntimeException('Unable to decode the uploaded GIF image.');
+        }
+
+        $temporaryPath = tempnam(sys_get_temp_dir(), 'kalda-gif-');
+
+        if ($temporaryPath === false) {
+            imagedestroy($image);
+
+            throw new RuntimeException('Unable to create a temporary PNG file for GIF conversion.');
+        }
+
+        try {
+            imagealphablending($image, false);
+            imagesavealpha($image, true);
+
+            if (! imagepng($image, $temporaryPath)) {
+                throw new RuntimeException('Unable to convert the GIF image to PNG.');
+            }
+
+            return $temporaryPath;
+        } catch (Throwable $exception) {
+            @unlink($temporaryPath);
+
+            throw $exception;
+        } finally {
+            imagedestroy($image);
+        }
+    }
+
+    private function isGif(UploadedFile $file): bool
+    {
+        $mime = $file->getMimeType();
+
+        if (is_string($mime) && $mime === 'image/gif') {
+            return true;
+        }
+
+        return strtolower($file->getClientOriginalExtension()) === 'gif';
+    }
+
+    private function resizeGdImage(GdImage $image, int $maxWidth): GdImage
+    {
+        $width = imagesx($image);
+        $height = imagesy($image);
+
+        if ($maxWidth <= 0 || $width <= $maxWidth) {
+            return $image;
+        }
+
+        $targetWidth = $maxWidth;
+        $targetHeight = max(1, (int) round($height * ($targetWidth / $width)));
+
+        $resized = imagecreatetruecolor($targetWidth, $targetHeight);
+
+        if (! $resized instanceof GdImage) {
+            throw new RuntimeException('Unable to resize the uploaded image.');
+        }
+
+        imagealphablending($resized, false);
+        imagesavealpha($resized, true);
+
+        $transparent = imagecolorallocatealpha($resized, 0, 0, 0, 127);
+        imagefilledrectangle($resized, 0, 0, $targetWidth, $targetHeight, $transparent);
+        imagecopyresampled(
+            $resized,
+            $image,
+            0,
+            0,
+            0,
+            0,
+            $targetWidth,
+            $targetHeight,
+            $width,
+            $height,
+        );
+
+        imagedestroy($image);
+
+        return $resized;
+    }
+
+    private function filename(UploadedFile $file): string
+    {
+        $base = Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)) ?: 'image';
+
+        return $base.'-'.Str::lower(Str::random(12)).'.webp';
+    }
+
+    /**
+     * Resolve a public path to an absolute file path, but only when it points
+     * to a .webp file directly inside public/images/products.
+     */
+    private function managedImagePath(?string $path): ?string
+    {
+        if (! is_string($path)) {
+            return null;
+        }
+
+        $path = trim($path);
+
+        if ($path === '') {
+            return null;
+        }
+
+        $urlPath = parse_url($path, PHP_URL_PATH);
+
+        if (is_string($urlPath) && $urlPath !== '') {
+            $path = $urlPath;
+        }
+
+        $path = ltrim(str_replace('\\', '/', $path), '/');
+
+        $pattern = '#^'.preg_quote(self::PUBLIC_DIRECTORY, '#').'/[A-Za-z0-9][A-Za-z0-9._-]*\.webp$#i';
+
+        if (! preg_match($pattern, $path)) {
+            return null;
+        }
+
+        $absolutePath = public_path($path);
+        $baseDirectory = rtrim(public_path(self::PUBLIC_DIRECTORY), DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR;
+
+        if (! str_starts_with($absolutePath, $baseDirectory)) {
+            return null;
+        }
+
+        return $absolutePath;
+    }
+
+    private function gdSupportsWebp(): bool
+    {
+        return function_exists('imagewebp')
+            && function_exists('imagecreatefromstring')
+            && function_exists('imagecreatetruecolor');
+    }
+
+    private function imagickSupportsWebp(): bool
+    {
+        if (! extension_loaded('imagick') || ! class_exists(\Imagick::class)) {
+            return false;
+        }
+
+        try {
+            return in_array('WEBP', \Imagick::queryFormats('WEBP'), true);
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    private function cwebpBinary(): ?string
+    {
+        $candidates = [
+            '/usr/bin/cwebp',
+            '/usr/local/bin/cwebp',
+            '/opt/homebrew/bin/cwebp',
+            '/opt/local/bin/cwebp',
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate) && is_executable($candidate)) {
+                return $candidate;
+            }
+        }
+
+        $path = getenv('PATH');
+
+        if (! is_string($path) || $path === '') {
+            return null;
+        }
+
+        foreach (explode(PATH_SEPARATOR, $path) as $directory) {
+            $candidate = rtrim($directory, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'cwebp';
+
+            if (is_file($candidate) && is_executable($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+}
+</file>
+
 <file path="database/migrations/0001_01_01_000000_create_users_table.php">
 <?php
 
@@ -2242,29 +2612,6 @@ return new class extends Migration
 };
 </file>
 
-<file path="resources/views/app.blade.php">
-<!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
-    <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title inertia>{{ config('app.name', 'KALDA') }}</title>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap"
-            rel="stylesheet"
-        />
-        @viteReactRefresh
-        @vite(['resources/css/app.css', 'resources/js/app.jsx'])
-        @inertiaHead
-    </head>
-    <body class="bg-[#F5F5F4] text-[#111111] antialiased selection:bg-[#111111] selection:text-[#F5F5F4]">
-        @inertia
-    </body>
-</html>
-</file>
-
 <file path="resources/views/welcome.blade.php">
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -2502,9 +2849,516 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 </file>
 
+<file path="app/Http/Controllers/Admin/AdminAuthController.php">
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class AdminAuthController extends Controller
+{
+    public function showLogin(Request $request): Response|RedirectResponse
+    {
+        if ($request->user()?->isAdmin()) {
+            return redirect()->route('admin.products.index');
+        }
+
+        return Inertia::render('Admin/Login');
+    }
+
+    public function login(Request $request): RedirectResponse
+    {
+        $credentials = $request->validate([
+            'email' => ['required', 'email'],
+            'password' => ['required', 'string'],
+        ]);
+
+        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+            throw ValidationException::withMessages([
+                'email' => 'Invalid email or password.',
+            ]);
+        }
+
+        if (! $request->user()?->isAdmin()) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            throw ValidationException::withMessages([
+                'email' => 'This account does not have admin access.',
+            ]);
+        }
+
+        $request->session()->regenerate();
+
+        return redirect()->route('admin.products.index');
+    }
+
+    public function logout(Request $request): RedirectResponse
+    {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('admin.login');
+    }
+
+    public function showForgotPassword(Request $request): Response|RedirectResponse
+    {
+        if ($request->user()?->isAdmin()) {
+            return redirect()->route('admin.products.index');
+        }
+
+        return Inertia::render('Admin/ForgotPassword');
+    }
+
+    public function sendResetLink(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'email' => ['required', 'email'],
+        ]);
+
+        $user = User::query()->where('email', $request->input('email'))->first();
+
+        if (! $user?->isAdmin()) {
+            throw ValidationException::withMessages([
+                'email' => 'No admin account was found with that email address.',
+            ]);
+        }
+
+        ResetPassword::createUrlUsing(fn (User $user, string $token) => route('admin.password.reset', [
+            'token' => $token,
+            'email' => $user->email,
+        ]));
+
+        $status = Password::sendResetLink(['email' => $user->email]);
+
+        if ($status === Password::RESET_LINK_SENT) {
+            return back()->with('success', 'A password reset link has been sent to your admin email address.');
+        }
+
+        throw ValidationException::withMessages([
+            'email' => $status === Password::RESET_THROTTLED
+                ? 'Please wait a moment before requesting another reset link.'
+                : 'Unable to send a password reset link.',
+        ]);
+    }
+
+    public function showResetPassword(Request $request, string $token): Response
+    {
+        return Inertia::render('Admin/ResetPassword', [
+            'token' => $token,
+            'email' => (string) $request->query('email', ''),
+        ]);
+    }
+
+    public function resetPassword(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'token' => ['required', 'string'],
+            'email' => ['required', 'email'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $user = User::query()->where('email', $request->input('email'))->first();
+
+        if (! $user?->isAdmin()) {
+            throw ValidationException::withMessages([
+                'email' => 'No admin account was found with that email address.',
+            ]);
+        }
+
+        $status = Password::reset(
+            [
+                'email' => $user->email,
+                'password' => $request->input('password'),
+                'password_confirmation' => $request->input('password_confirmation'),
+                'token' => $request->input('token'),
+            ],
+            function (User $user, string $password): void {
+                $user->forceFill([
+                    'password' => Hash::make($password),
+                    'remember_token' => Str::random(60),
+                ])->save();
+
+                event(new PasswordReset($user));
+            }
+        );
+
+        if ($status === Password::PASSWORD_RESET) {
+            return redirect()
+                ->route('admin.login')
+                ->with('success', 'Your password has been reset. Please sign in with your new password.');
+        }
+
+        throw ValidationException::withMessages([
+            'email' => __($status),
+        ]);
+    }
+}
+</file>
+
+<file path="app/Http/Controllers/Admin/AdminProductController.php">
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Services\WebpImageService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+use Throwable;
+
+class AdminProductController extends Controller
+{
+    public function __construct(private readonly WebpImageService $webpImageService) {}
+
+    public function index(): Response
+    {
+        $products = Product::query()
+            ->orderBy('sort_order')
+            ->orderByDesc('id')
+            ->with(['variants' => fn ($q) => $q->orderBy('id')])
+            ->get();
+
+        return Inertia::render('Admin/Products', [
+            'products' => $products,
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $validated = $this->validateProduct($request);
+
+        if (blank($validated['primary_image'] ?? null) && ! $request->hasFile('primary_image_file')) {
+            throw ValidationException::withMessages([
+                'primary_image' => 'A primary image path or file is required.',
+            ]);
+        }
+
+        $storedPaths = [];
+
+        try {
+            $primaryImage = $this->resolvePrimaryImage($validated, $request, null, $storedPaths);
+            $galleryImages = $this->resolveGalleryImages($validated, $request, [], $storedPaths);
+
+            if ($galleryImages === []) {
+                $galleryImages = [$primaryImage];
+            }
+
+            DB::transaction(function () use ($validated, $primaryImage, $galleryImages): void {
+                $product = Product::create([
+                    'sku' => $validated['sku'],
+                    'name' => $validated['name'],
+                    'slug' => $validated['slug'] ?: Str::slug($validated['name']),
+                    'category' => $validated['category'],
+                    'eyebrow' => $validated['eyebrow'],
+                    'description' => $validated['description'] ?? null,
+                    'price_idr' => $validated['price_idr'],
+                    'primary_image' => $primaryImage,
+                    'gallery_images' => $galleryImages,
+                    'is_featured_sneaker' => (bool) ($validated['is_featured_sneaker'] ?? false),
+                    'is_active' => (bool) ($validated['is_active'] ?? true),
+                    'sort_order' => (int) ($validated['sort_order'] ?? 0),
+                ]);
+
+                $this->syncVariants($product, $validated['variants']);
+            });
+        } catch (Throwable $exception) {
+            $this->webpImageService->deleteMany($storedPaths);
+
+            throw $exception;
+        }
+
+        return back()->with('success', 'Product created.');
+    }
+
+    public function update(Request $request, Product $product): RedirectResponse
+    {
+        $validated = $this->validateProduct($request, $product->id);
+
+        $oldPrimaryImage = $product->primary_image;
+        $oldGalleryImages = $product->gallery_images ?? [];
+        $storedPaths = [];
+
+        try {
+            $primaryImage = $this->resolvePrimaryImage(
+                $validated,
+                $request,
+                $oldPrimaryImage,
+                $storedPaths,
+            );
+            $galleryImages = $this->resolveGalleryImages(
+                $validated,
+                $request,
+                $oldGalleryImages,
+                $storedPaths,
+            );
+
+            if ($galleryImages === []) {
+                $galleryImages = [$primaryImage];
+            }
+
+            DB::transaction(function () use ($product, $validated, $primaryImage, $galleryImages): void {
+                $product->update([
+                    'sku' => $validated['sku'],
+                    'name' => $validated['name'],
+                    'slug' => $validated['slug'] ?: Str::slug($validated['name']),
+                    'category' => $validated['category'],
+                    'eyebrow' => $validated['eyebrow'],
+                    'description' => $validated['description'] ?? null,
+                    'price_idr' => $validated['price_idr'],
+                    'primary_image' => $primaryImage,
+                    'gallery_images' => $galleryImages,
+                    'is_featured_sneaker' => (bool) ($validated['is_featured_sneaker'] ?? false),
+                    'is_active' => (bool) ($validated['is_active'] ?? true),
+                    'sort_order' => (int) ($validated['sort_order'] ?? 0),
+                ]);
+
+                $this->syncVariants($product, $validated['variants']);
+            });
+        } catch (Throwable $exception) {
+            $this->webpImageService->deleteMany($storedPaths);
+
+            throw $exception;
+        }
+
+        $this->deleteReplacedImages(
+            [$oldPrimaryImage, ...$oldGalleryImages],
+            [$primaryImage, ...$galleryImages],
+        );
+
+        return back()->with('success', "Product {$product->name} updated.");
+    }
+
+    public function destroy(Product $product): RedirectResponse
+    {
+        $imagePaths = [$product->primary_image, ...($product->gallery_images ?? [])];
+
+        $product->delete();
+
+        $this->webpImageService->deleteMany($imagePaths);
+
+        return back()->with('success', 'Product deleted.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validateProduct(Request $request, ?int $ignoreId = null): array
+    {
+        return $request->validate([
+            'sku' => ['required', 'string', 'max:64', Rule::unique('products', 'sku')->ignore($ignoreId)],
+            'name' => ['required', 'string', 'max:160'],
+            'slug' => ['nullable', 'string', 'max:180', Rule::unique('products', 'slug')->ignore($ignoreId)],
+            'category' => ['required', 'string', Rule::in(['footwear', 'tops', 'outerwear', 'bottoms', 'accessories'])],
+            'eyebrow' => ['required', 'string', 'max:80'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'price_idr' => ['required', 'integer', 'min:1000'],
+            'primary_image' => ['nullable', 'string', 'max:255'],
+            'primary_image_file' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp,gif', 'max:5120'],
+            'gallery_images' => ['nullable', 'array'],
+            'gallery_images.*' => ['nullable', 'string', 'max:255'],
+            'gallery_image_files' => ['nullable', 'array', 'max:10'],
+            'gallery_image_files.*' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp,gif', 'max:5120'],
+            'is_featured_sneaker' => ['boolean'],
+            'is_active' => ['boolean'],
+            'sort_order' => ['nullable', 'integer', 'min:0'],
+            'variants' => ['required', 'array', 'min:1'],
+            'variants.*.id' => ['nullable', 'integer'],
+            'variants.*.size_label' => ['required', 'string', 'max:16'],
+            'variants.*.stock' => ['required', 'integer', 'min:0'],
+            'variants.*.is_available' => ['boolean'],
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @param  array<int, string>  $storedPaths
+     */
+    private function resolvePrimaryImage(
+        array $validated,
+        Request $request,
+        ?string $fallback,
+        array &$storedPaths,
+    ): string {
+        $file = $request->file('primary_image_file');
+
+        if ($file instanceof UploadedFile) {
+            return $this->storeUploadedImage($file, 'primary_image_file', $storedPaths);
+        }
+
+        $path = trim((string) ($validated['primary_image'] ?? ''));
+
+        return $path !== '' ? $path : (string) $fallback;
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @param  array<int, string>  $fallback
+     * @param  array<int, string>  $storedPaths
+     * @return array<int, string>
+     */
+    private function resolveGalleryImages(
+        array $validated,
+        Request $request,
+        array $fallback,
+        array &$storedPaths,
+    ): array {
+        $existing = array_key_exists('gallery_images', $validated)
+            ? (array) $validated['gallery_images']
+            : $fallback;
+
+        $images = array_values(array_filter(
+            array_map(fn ($path) => trim((string) $path), $existing),
+            fn (string $path) => $path !== '',
+        ));
+
+        $files = $request->file('gallery_image_files', []);
+
+        if ($files instanceof UploadedFile) {
+            $files = [$files];
+        }
+
+        foreach ((array) $files as $index => $file) {
+            if (! $file instanceof UploadedFile) {
+                continue;
+            }
+
+            $images[] = $this->storeUploadedImage(
+                $file,
+                "gallery_image_files.{$index}",
+                $storedPaths,
+            );
+        }
+
+        return array_values(array_unique($images));
+    }
+
+    /**
+     * @param  array<int, string>  $storedPaths
+     */
+    private function storeUploadedImage(
+        UploadedFile $file,
+        string $errorKey,
+        array &$storedPaths,
+    ): string {
+        try {
+            $path = $this->webpImageService->store($file);
+        } catch (Throwable $exception) {
+            Log::error('Product image upload failed while converting to WebP.', [
+                'field' => $errorKey,
+                'original_name' => $file->getClientOriginalName(),
+                'mime' => $file->getMimeType(),
+                'size' => $file->getSize(),
+                'error' => $exception->getMessage(),
+                'source' => $exception->getFile().':'.$exception->getLine(),
+                'exception' => $exception,
+            ]);
+
+            throw ValidationException::withMessages([
+                $errorKey => 'The image could not be processed. Check storage/logs/laravel.log for details.',
+            ]);
+        }
+
+        $storedPaths[] = $path;
+
+        return $path;
+    }
+
+    /**
+     * @param  array<int, string|null>  $oldPaths
+     * @param  array<int, string>  $newPaths
+     */
+    private function deleteReplacedImages(array $oldPaths, array $newPaths): void
+    {
+        $newPaths = array_values(array_unique($newPaths));
+
+        $removedPaths = array_filter(
+            $oldPaths,
+            fn (?string $path) => $path !== null && $path !== '' && ! in_array($path, $newPaths, true),
+        );
+
+        $this->webpImageService->deleteMany($removedPaths);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $variants
+     */
+    private function syncVariants(Product $product, array $variants): void
+    {
+        $keptIds = [];
+
+        foreach ($variants as $variantData) {
+            $variant = ProductVariant::updateOrCreate(
+                [
+                    'product_id' => $product->id,
+                    'size_label' => $variantData['size_label'],
+                ],
+                [
+                    'stock' => (int) $variantData['stock'],
+                    'is_available' => (bool) ($variantData['is_available'] ?? true),
+                ]
+            );
+            $keptIds[] = $variant->id;
+        }
+
+        $product->variants()->whereNotIn('id', $keptIds)->delete();
+    }
+}
+</file>
+
+<file path="resources/views/app.blade.php">
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#FAF9F6" />
+        <title inertia>{{ config('app.name', 'KALDA') }}</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+            rel="stylesheet"
+        />
+        @viteReactRefresh
+        @vite(['resources/css/app.css', 'resources/js/app.jsx'])
+        @inertiaHead
+    </head>
+    <body class="bg-canvas text-ink antialiased selection:bg-ink selection:text-canvas">
+        @inertia
+    </body>
+</html>
+</file>
+
 <file path="routes/web.php">
 <?php
 
+use App\Http\Controllers\Admin\AdminAccountController;
 use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminLookController;
 use App\Http\Controllers\Admin\AdminOrderController;
@@ -2531,8 +3385,14 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
     Route::get('/login', [AdminAuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AdminAuthController::class, 'login'])->name('login.attempt');
 
+    Route::get('/forgot-password', [AdminAuthController::class, 'showForgotPassword'])->name('password.request');
+    Route::post('/forgot-password', [AdminAuthController::class, 'sendResetLink'])->name('password.email');
+    Route::get('/reset-password/{token}', [AdminAuthController::class, 'showResetPassword'])->name('password.reset');
+    Route::post('/reset-password', [AdminAuthController::class, 'resetPassword'])->name('password.store');
+
     Route::middleware(['admin'])->group(function (): void {
         Route::post('/logout', [AdminAuthController::class, 'logout'])->name('logout');
+        Route::put('/password', [AdminAccountController::class, 'updatePassword'])->name('password.update');
         Route::get('/', fn () => redirect()->route('admin.products.index'))->name('dashboard');
 
         Route::get('/products', [AdminProductController::class, 'index'])->name('products.index');
@@ -2567,6 +3427,7 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
+        "laravel/boost": "^2.11",
         "laravel/pail": "^1.2.5",
         "laravel/pao": "^1.0.6",
         "laravel/pint": "^1.27",
