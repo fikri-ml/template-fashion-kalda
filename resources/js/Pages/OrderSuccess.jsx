@@ -1,123 +1,105 @@
 import { Head, Link } from '@inertiajs/react';
-import { CheckCircle2 } from 'lucide-react';
 import StorefrontLayout from '../Layouts/StorefrontLayout';
 import { formatIdr } from '../utils/formatIdr';
-import { labelize, titleCase } from '../utils/formatText';
-
-function statusTone(status) {
-    const negative = ['cancelled', 'failed', 'refunded'];
-    const positive = ['paid', 'delivered', 'confirmed', 'processing', 'shipped'];
-
-    if (negative.includes(status)) {
-        return 'bg-terracotta-soft text-terracotta';
-    }
-
-    if (positive.includes(status)) {
-        return 'bg-olive-soft text-olive';
-    }
-
-    return 'bg-slate-soft text-slate';
-}
 
 export default function OrderSuccess({ order, shippingLabel, paymentLabel }) {
     return (
         <StorefrontLayout>
             <Head title={`Order ${order.order_number}`} />
 
-            <div className="mx-auto max-w-[920px] px-6 py-12 md:py-16">
-                <div className="rounded-xl border border-line bg-surface p-7 shadow-[0_1px_2px_rgba(24,24,27,0.04)] md:p-10">
-                    <div className="flex items-start gap-4">
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-olive-soft text-olive">
-                            <CheckCircle2 className="h-5 w-5" strokeWidth={1.8} />
-                        </span>
-                        <div>
-                            <p className="text-sm font-medium text-olive">Order confirmed</p>
-                            <h1 className="mt-1 font-[family-name:var(--font-display)] text-3xl font-semibold tracking-[-0.04em] text-ink md:text-4xl">
-                                {order.order_number}
-                            </h1>
-                            <p className="mt-2 text-sm leading-relaxed text-muted">
-                                Thank you, {order.customer_name}. We have received your order and saved it to the
-                                studio ledger.
-                            </p>
-                        </div>
-                    </div>
+            <div className="mx-auto max-w-[820px] px-6 py-12 md:py-16">
+                <div className="border border-[#E5E5E5] bg-[#FFFFFF] p-8 md:p-10">
+                    <p className="text-[10px] uppercase tracking-[0.18em] text-[#7A7873]">
+                        Order Recorded
+                    </p>
+                    <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl md:text-5xl font-semibold uppercase tracking-tight text-[#111111]">
+                        {order.order_number}
+                    </h1>
+                    <p className="mt-2 text-xs text-[#7A7873]">
+                        Thank you, {order.customer_name}. Your order has been saved to our studio ledger.
+                    </p>
 
-                    <div className="mt-8 grid grid-cols-1 gap-8 border-y border-line py-6 sm:grid-cols-2">
+                    <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-6 border-y border-[#E5E5E5] py-6 text-xs">
                         <div>
-                            <p className="text-xs font-medium text-muted">Delivering to</p>
-                            <p className="mt-2 text-sm font-medium text-ink">{order.customer_name}</p>
-                            <p className="mt-1 text-sm text-muted">
-                                {order.customer_phone} · {order.customer_email}
+                            <p className="text-[10px] uppercase tracking-[0.16em] text-[#7A7873] mb-1.5">
+                                Shipping To
                             </p>
-                            <p className="mt-1 text-sm leading-relaxed text-muted">
+                            <p className="font-medium text-[#111111]">{order.customer_name}</p>
+                            <p className="text-[#7A7873] mt-0.5">{order.customer_phone} · {order.customer_email}</p>
+                            <p className="text-[#7A7873] mt-1">
                                 {order.shipping_address}, {order.shipping_city} {order.shipping_postal_code}
                             </p>
                         </div>
 
-                        <div className="space-y-4 text-sm">
+                        <div className="space-y-2">
                             <div>
-                                <p className="text-xs font-medium text-muted">Delivery method</p>
-                                <p className="mt-1 text-ink">{shippingLabel}</p>
+                                <p className="text-[10px] uppercase tracking-[0.16em] text-[#7A7873]">
+                                    Shipping Method
+                                </p>
+                                <p className="font-medium text-[#111111]">{shippingLabel}</p>
                             </div>
                             <div>
-                                <p className="text-xs font-medium text-muted">Payment</p>
-                                <p className="mt-1 text-ink">{paymentLabel}</p>
+                                <p className="text-[10px] uppercase tracking-[0.16em] text-[#7A7873]">
+                                    Payment Method
+                                </p>
+                                <p className="font-medium text-[#111111]">
+                                    {paymentLabel} · <span className="uppercase">{order.payment_status}</span>
+                                </p>
                             </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span className={`badge ${statusTone(order.status)}`}>
-                                    {labelize(order.status)}
-                                </span>
-                                <span className={`badge ${statusTone(order.payment_status)}`}>
-                                    Payment {labelize(order.payment_status)}
-                                </span>
+                            <div>
+                                <p className="text-[10px] uppercase tracking-[0.16em] text-[#7A7873]">
+                                    Order Status
+                                </p>
+                                <p className="font-medium uppercase text-[#111111]">{order.status}</p>
                             </div>
                         </div>
                     </div>
 
                     <div className="mt-6">
-                        <h2 className="text-sm font-medium text-ink">Items ordered</h2>
-                        <div className="mt-3 divide-y divide-line border-t border-line">
+                        <h2 className="text-[10px] uppercase tracking-[0.16em] text-[#7A7873] mb-3">
+                            Items Ordered
+                        </h2>
+                        <div className="divide-y divide-[#E5E5E5] border-b border-[#E5E5E5]">
                             {order.items?.map((item) => (
-                                <div key={item.id} className="flex items-center justify-between gap-4 py-4 text-sm">
-                                    <div className="min-w-0">
-                                        <p className="truncate font-medium text-ink">
-                                            {titleCase(item.product_name_snapshot)}
+                                <div key={item.id} className="flex items-center justify-between py-3 text-xs">
+                                    <div>
+                                        <p className="font-medium uppercase text-[#111111]">
+                                            {item.product_name_snapshot}
                                         </p>
-                                        <p className="mt-0.5 text-xs text-muted">
-                                            Size {item.size_label_snapshot} · Qty {item.quantity} ×{' '}
-                                            {formatIdr(item.unit_price_idr)}
+                                        <p className="text-[#7A7873]">
+                                            Size {item.size_label_snapshot} · Qty {item.quantity} × {formatIdr(item.unit_price_idr)}
                                         </p>
                                     </div>
-                                    <span className="shrink-0 font-medium text-ink">
+                                    <span className="font-medium text-[#111111]">
                                         {formatIdr(item.line_total_idr)}
                                     </span>
                                 </div>
                             ))}
                         </div>
 
-                        <div className="mt-5 space-y-2 border-t border-line pt-5 text-sm">
-                            <div className="flex justify-between text-muted">
+                        <div className="mt-4 space-y-1.5 text-xs">
+                            <div className="flex justify-between text-[#7A7873]">
                                 <span>Subtotal</span>
-                                <span className="text-ink">{formatIdr(order.subtotal_idr)}</span>
+                                <span className="text-[#111111]">{formatIdr(order.subtotal_idr)}</span>
                             </div>
-                            <div className="flex justify-between text-muted">
+                            <div className="flex justify-between text-[#7A7873]">
                                 <span>Shipping</span>
-                                <span className="text-ink">{formatIdr(order.shipping_cost_idr)}</span>
+                                <span className="text-[#111111]">{formatIdr(order.shipping_cost_idr)}</span>
                             </div>
-                            <div className="flex justify-between border-t border-line pt-3 text-base font-semibold text-ink">
+                            <div className="flex justify-between pt-2 text-sm font-semibold text-[#111111]">
                                 <span>Total</span>
                                 <span>{formatIdr(order.total_idr)}</span>
                             </div>
                         </div>
                     </div>
 
-                    <div className="mt-8 flex flex-wrap items-center gap-3">
-                        <Link href="/" className="btn-primary">
-                            Continue shopping
+                    <div className="mt-8 flex items-center justify-between">
+                        <Link
+                            href="/"
+                            className="bg-[#111111] px-6 py-3.5 text-xs font-medium uppercase tracking-[0.14em] text-[#FFFFFF] hover:bg-[#1C1C1C]"
+                        >
+                            Return to Storefront
                         </Link>
-                        <a href="mailto:hello@kalda.id" className="btn-secondary">
-                            Contact the studio
-                        </a>
                     </div>
                 </div>
             </div>

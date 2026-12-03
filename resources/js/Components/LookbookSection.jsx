@@ -1,10 +1,10 @@
 import { router } from '@inertiajs/react';
-import { ArrowLeft, ArrowRight, Maximize2, Plus, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ArrowLeft, ArrowRight, Plus, X } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { useBagDrawer } from '../Layouts/StorefrontLayout';
 import { formatIdr } from '../utils/formatIdr';
-import { titleCase } from '../utils/formatText';
-import ProductImage from './ProductImage';
+
+const PANEL_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 export default function LookbookSection({ looks = [] }) {
     const { openBag } = useBagDrawer();
@@ -14,10 +14,19 @@ export default function LookbookSection({ looks = [] }) {
     const [selectedVariants, setSelectedVariants] = useState({});
     const [submittingOutfit, setSubmittingOutfit] = useState(false);
     const [submittingItemId, setSubmittingItemId] = useState(null);
+    const dragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, hasDragged: false });
+    const suppressClickRef = useRef(false);
+    const [dragOffsetPx, setDragOffsetPx] = useState(0);
+    const [isDragging, setIsDragging] = useState(false);
+
+    if (!looks.length) {
+        return null;
+    }
 
     const totalLooks = looks.length;
-    const activeLook = looks[activeIndex] ?? looks[0] ?? null;
+    const activeLook = looks[activeIndex] ?? looks[0];
     const items = activeLook?.items ?? [];
+    const panelAnimationKey = `${activeLook?.id ?? 'look'}-${items.map((item) => item.id).join('-')}`;
 
     const getChosenVariant = (lookItem) => {
         const product = lookItem.product;
@@ -50,12 +59,6 @@ export default function LookbookSection({ looks = [] }) {
         }, 0);
     }, [items, selectedVariants]);
 
-    if (!activeLook) {
-        return null;
-    }
-
-    const pad = (n) => String(n).padStart(2, '0');
-
     const goToLook = (index) => {
         const clamped = (index + totalLooks) % totalLooks;
         setActiveIndex(clamped);
@@ -63,7 +66,96 @@ export default function LookbookSection({ looks = [] }) {
     };
 
     const handleSelectLookCard = (index) => {
-        goToLook(index);
+        if (suppressClickRef.current) {
+            return;
+        }
+        if (index === activeIndex) {
+            setViewMode('single');
+            setHighlightedProductId(null);
+        } else {
+            goToLook(index);
+        }
+    };
+
+    const handleStagePointerDown = (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) {
+            return;
+        }
+        dragRef.current = {
+            active: true,
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            hasDragged: false,
+        };
+    };
+
+    const handleStagePointerMove = (e) => {
+        const drag = dragRef.current;
+        if (!drag.active || drag.pointerId !== e.pointerId) {
+            return;
+        }
+
+        const dx = e.clientX - drag.startX;
+        const dy = e.clientY - drag.startY;
+
+        if (!drag.hasDragged) {
+            if (e.pointerType === 'touch' && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+                drag.active = false;
+                setIsDragging(false);
+                setDragOffsetPx(0);
+                return;
+            }
+            if (Math.abs(dx) > 6 && Math.abs(dx) >= Math.abs(dy)) {
+                drag.hasDragged = true;
+                setIsDragging(true);
+                try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                    // Ignore if pointer capture is unavailable
+                }
+            } else {
+                return;
+            }
+        }
+
+        setDragOffsetPx(Math.max(-180, Math.min(180, dx)));
+    };
+
+    const handleStagePointerEnd = (e) => {
+        const drag = dragRef.current;
+        if (!drag.active || drag.pointerId !== e.pointerId) {
+            return;
+        }
+
+        const dx = e.clientX - drag.startX;
+        const wasDragged = drag.hasDragged;
+        drag.active = false;
+        drag.pointerId = null;
+
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+            try {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+            } catch {
+                // Ignore
+            }
+        }
+
+        setIsDragging(false);
+        setDragOffsetPx(0);
+
+        if (wasDragged) {
+            suppressClickRef.current = true;
+            setTimeout(() => {
+                suppressClickRef.current = false;
+            }, 80);
+
+            if (dx <= -48) {
+                goToLook(activeIndex + 1);
+            } else if (dx >= 48) {
+                goToLook(activeIndex - 1);
+            }
+        }
     };
 
     const handleAddSingleItem = (lookItem) => {
@@ -110,258 +202,312 @@ export default function LookbookSection({ looks = [] }) {
         );
     };
 
-    const stepButtons = (
-        <div className="flex items-center gap-2">
-            <button
-                type="button"
-                onClick={() => goToLook(activeIndex - 1)}
-                aria-label="Previous look"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-line-strong bg-surface text-ink transition-colors hover:border-ink"
-            >
-                <ArrowLeft className="h-4 w-4" strokeWidth={1.7} />
-            </button>
-            <button
-                type="button"
-                onClick={() => goToLook(activeIndex + 1)}
-                aria-label="Next look"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-line-strong bg-surface text-ink transition-colors hover:border-ink"
-            >
-                <ArrowRight className="h-4 w-4" strokeWidth={1.7} />
-            </button>
-        </div>
-    );
-
     return (
-        <section id="lookbook" className="border-b border-line bg-canvas">
-            <div className="mx-auto max-w-[1440px] px-6 py-10 md:px-10 md:py-14">
-                <div className="flex flex-wrap items-end justify-between gap-5">
-                    <div>
-                        <p className="text-sm font-medium text-olive">The edit</p>
-                        <h1 className="mt-1.5 font-[family-name:var(--font-display)] text-4xl font-semibold tracking-[-0.04em] text-ink md:text-5xl">
-                            Try the look.
-                        </h1>
-                        <p className="mt-2 max-w-lg text-sm leading-relaxed text-muted">
-                            Styling notes from the studio, head to toe. Choose a piece or take the whole outfit.
-                        </p>
-                    </div>
-                    <div className="flex items-center gap-4">
-                        <span className="text-sm text-muted">
-                            {pad(activeIndex + 1)} / {pad(totalLooks)}
-                        </span>
-                        {stepButtons}
-                    </div>
-                </div>
-
-                <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_390px] lg:items-start">
-                    <div>
-                        {viewMode === 'lineup' ? (
-                            <div className="overflow-hidden rounded-xl border border-line bg-surface">
-                                <div className="relative flex min-h-[420px] items-center justify-center bg-subtle/70 p-6 sm:min-h-[500px] md:p-10">
-                                    <ProductImage
-                                        src={activeLook.hero_image}
-                                        alt={activeLook.title}
-                                        className="max-h-[520px] w-full object-contain"
-                                    />
-
-                                    <span className="absolute left-4 top-4 rounded-full border border-line bg-surface/90 px-3 py-1.5 text-xs font-medium text-muted backdrop-blur-sm">
-                                        Look {activeLook.code}
-                                    </span>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setViewMode('single');
-                                            setHighlightedProductId(null);
-                                        }}
-                                        className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-full border border-line bg-surface/95 px-4 py-2 text-sm font-medium text-ink shadow-sm backdrop-blur-sm transition-colors hover:border-ink"
-                                    >
-                                        <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.8} />
-                                        Inspect look
-                                    </button>
+        <section id="lookbook" className="overflow-x-clip border-b border-[#E5E5E5] bg-[#F5F5F4]">
+            <div className="grid w-full grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px]">
+                {/* Left Editorial Stage */}
+                <div className="relative flex flex-col justify-between bg-[#F5F5F4] py-6 md:py-8 min-h-[680px] lg:min-h-[780px] xl:min-h-[840px] overflow-x-clip">
+                    {viewMode === 'lineup' ? (
+                        <>
+                            {/* Lineup Header */}
+                            <div className="flex flex-wrap items-end justify-between gap-4 px-6 md:px-10">
+                                <div>
+                                    <h1 className="font-[family-name:var(--font-display)] text-4xl md:text-5xl font-semibold tracking-tight text-[#111111]">
+                                        Try the Look.
+                                    </h1>
+                                    <p className="mt-1.5 text-xs text-[#7A7873]">
+                                        Six looks, styled head to toe. Tap a look to shop the pieces.
+                                    </p>
                                 </div>
 
-                                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line px-5 py-4 md:px-6">
-                                    <div>
-                                        <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold tracking-[-0.02em] text-ink">
-                                            {titleCase(activeLook.title)}
-                                        </h2>
-                                        {activeLook.subtitle && (
-                                            <p className="mt-0.5 text-sm text-muted">{titleCase(activeLook.subtitle)}</p>
-                                        )}
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setViewMode('single');
-                                            setHighlightedProductId(null);
-                                        }}
-                                        className="btn-quiet"
-                                    >
-                                        Shop this look
-                                        <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.8} />
-                                    </button>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="overflow-hidden rounded-xl border border-line bg-surface">
-                                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 md:px-6">
-                                    <div>
-                                        <p className="text-xs font-medium text-olive">Look {activeLook.code}</p>
-                                        <h2 className="mt-0.5 font-[family-name:var(--font-display)] text-xl font-semibold tracking-[-0.02em] text-ink">
-                                            {titleCase(activeLook.title)}
-                                        </h2>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        {stepButtons}
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setViewMode('lineup');
-                                                setHighlightedProductId(null);
-                                            }}
-                                            aria-label="Close single look view"
-                                            className="flex h-9 w-9 items-center justify-center rounded-full border border-line-strong bg-surface text-ink transition-colors hover:border-ink"
-                                        >
-                                            <X className="h-4 w-4" strokeWidth={1.7} />
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <div className="relative flex min-h-[440px] items-center justify-center bg-subtle/70 p-6 sm:min-h-[540px] md:p-10">
-                                    <div className="relative w-full max-w-[400px]">
-                                        <ProductImage
-                                            src={activeLook.hero_image}
-                                            alt={activeLook.title}
-                                            className="h-full w-full object-contain"
-                                        />
-
-                                        {items.map((lookItem) => {
-                                            const isHighlighted = highlightedProductId === lookItem.product_id;
-                                            const chosenVariant = getChosenVariant(lookItem);
-                                            const price =
-                                                chosenVariant?.price_override_idr ??
-                                                lookItem.product?.price_idr ??
-                                                0;
-
-                                            return (
-                                                <div
-                                                    key={lookItem.id}
-                                                    style={{
-                                                        left: `${lookItem.pin_x}%`,
-                                                        top: `${lookItem.pin_y}%`,
-                                                    }}
-                                                    className="absolute z-20 -translate-x-1/2 -translate-y-1/2"
-                                                >
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            setHighlightedProductId(
-                                                                isHighlighted ? null : lookItem.product_id,
-                                                            )
-                                                        }
-                                                        aria-label={`Highlight ${lookItem.product?.name ?? 'piece'}`}
-                                                        className={`flex h-7 w-7 items-center justify-center rounded-full border-2 shadow-sm transition-transform ${
-                                                            isHighlighted
-                                                                ? 'scale-110 border-olive bg-olive'
-                                                                : 'border-white bg-ink/70 hover:scale-110 hover:bg-ink'
-                                                        }`}
-                                                    >
-                                                        <span className="h-1.5 w-1.5 rounded-full bg-white" />
-                                                    </button>
-
-                                                    {isHighlighted && lookItem.product && (
-                                                        <div className="absolute left-9 top-1/2 z-30 w-max max-w-[220px] -translate-y-1/2 rounded-md border border-line bg-surface px-3 py-2 shadow-[0_8px_24px_rgba(24,24,27,0.12)]">
-                                                            <p className="text-xs font-medium text-ink">
-                                                                {titleCase(lookItem.product.name)}
-                                                            </p>
-                                                            <p className="mt-0.5 text-[11px] text-muted">
-                                                                {formatIdr(price)}
-                                                            </p>
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-
-                                <div className="flex items-center justify-between border-t border-line px-5 py-4 text-sm text-muted md:px-6">
+                                <div className="flex items-center gap-2">
                                     <button
                                         type="button"
                                         onClick={() => goToLook(activeIndex - 1)}
-                                        className="transition-colors hover:text-ink"
+                                        aria-label="Previous look"
+                                        className="flex h-8 w-8 items-center justify-center rounded-full border border-[#DCDAD5] bg-[#FFFFFF] text-[#111111] transition-colors hover:border-[#111111]"
                                     >
-                                        ← Previous
+                                        <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
                                     </button>
-                                    <span className="text-xs">Tap a pin to view the piece</span>
                                     <button
                                         type="button"
                                         onClick={() => goToLook(activeIndex + 1)}
-                                        className="transition-colors hover:text-ink"
+                                        aria-label="Next look"
+                                        className="flex h-8 w-8 items-center justify-center rounded-full border border-[#DCDAD5] bg-[#FFFFFF] text-[#111111] transition-colors hover:border-[#111111]"
                                     >
-                                        Next →
+                                        <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                                     </button>
                                 </div>
                             </div>
-                        )}
 
-                        <div className="mt-4 rounded-xl border border-line bg-surface p-4">
-                            <div className="flex items-center justify-between gap-3">
-                                <p className="text-sm font-medium text-ink">The lineup</p>
-                                <span className="text-xs text-muted">{totalLooks} looks</span>
-                            </div>
-                            <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
+                            {/* Orbital 6-Look Cutout Carousel Stage */}
+                            <div
+                                onPointerDown={handleStagePointerDown}
+                                onPointerMove={handleStagePointerMove}
+                                onPointerUp={handleStagePointerEnd}
+                                onPointerCancel={handleStagePointerEnd}
+                                className={`relative mt-2 mb-0 flex-1 w-full min-h-[500px] sm:min-h-[560px] lg:min-h-[640px] xl:min-h-[680px] overflow-hidden select-none touch-pan-y ${
+                                    isDragging ? 'cursor-grabbing' : 'cursor-grab'
+                                }`}
+                            >
                                 {looks.map((look, index) => {
-                                    const isActive = index === activeIndex;
+                                    let delta = index - activeIndex;
+                                    if (delta > totalLooks / 2) {
+                                        delta -= totalLooks;
+                                    }
+                                    if (delta < -totalLooks / 2) {
+                                        delta += totalLooks;
+                                    }
+
+                                    const absDelta = Math.abs(delta);
+                                    const isActive = delta === 0;
+
+                                    const leftPercent =
+                                        delta === 0
+                                            ? 50
+                                            : delta === -1
+                                                ? 27.5
+                                                : delta === 1
+                                                    ? 72.5
+                                                    : delta === -2
+                                                        ? 7
+                                                        : delta === 2
+                                                            ? 93
+                                                            : 50;
+                                    const y =
+                                        delta === 0
+                                            ? 0
+                                            : absDelta === 1
+                                                ? -14
+                                                : absDelta === 2
+                                                    ? -28
+                                                    : -36;
+
+                                    const scale =
+                                        delta === 0
+                                            ? 1.06
+                                            : absDelta === 1
+                                                ? 0.86
+                                                : absDelta === 2
+                                                    ? 0.74
+                                                    : 0.5;
+                                    const opacity =
+                                        delta === 0
+                                            ? 1
+                                            : absDelta === 1
+                                                ? 0.92
+                                                : absDelta === 2
+                                                    ? 0.82
+                                                    : 0;
+                                    const blurPx =
+                                        delta === 0
+                                            ? 0
+                                            : absDelta === 1
+                                                ? 0.6
+                                                : absDelta === 2
+                                                    ? 1.6
+                                                    : 2.8;
+                                    const zIndex =
+                                        delta === 0
+                                            ? 50
+                                            : absDelta === 1
+                                                ? 30
+                                                : absDelta === 2
+                                                    ? 15
+                                                    : 5;
 
                                     return (
                                         <button
                                             key={look.id}
                                             type="button"
+                                            disabled={absDelta > 2}
                                             onClick={() => handleSelectLookCard(index)}
-                                            aria-label={`View look ${look.code} — ${look.title}`}
-                                            aria-current={isActive ? 'true' : undefined}
-                                            className={`group overflow-hidden rounded-md border bg-subtle transition-colors ${
-                                                isActive
-                                                    ? 'border-olive ring-1 ring-olive/20'
-                                                    : 'border-line hover:border-muted'
-                                            }`}
+                                            aria-label={`Look ${look.code} — ${look.title}`}
+                                            style={{
+                                                left: `${leftPercent}%`,
+                                                transform: `translate(-50%, -50%) translate3d(${(dragOffsetPx * (isActive ? 0.85 : 0.65)).toFixed(1)}px, ${y}px, 0) scale(${scale.toFixed(3)})`,
+                                                opacity,
+                                                filter: blurPx > 0 ? `blur(${blurPx}px)` : 'none',
+                                                zIndex,
+                                                pointerEvents: absDelta > 2 ? 'none' : 'auto',
+                                                transition: isDragging
+                                                    ? 'none'
+                                                    : 'left 520ms cubic-bezier(0.22, 1, 0.36, 1), transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease, filter 420ms ease',
+                                            }}
+                                            className="group absolute top-1/2 h-[460px] sm:h-[520px] lg:h-[590px] xl:h-[630px] aspect-[2/3] focus:outline-none"
                                         >
-                                            <span className="block aspect-[3/4] w-full">
-                                                <ProductImage
+                                            <div className="relative h-full w-full bg-transparent flex flex-col items-center justify-end">
+                                                <img
                                                     src={look.hero_image}
-                                                    alt={look.title}
-                                                    className="h-full w-full object-contain p-1.5"
+                                                    alt={`Look ${look.code} ${look.title}`}
+                                                    draggable={false}
+                                                    className="relative z-10 h-full w-full object-contain"
                                                 />
-                                            </span>
-                                            <span
-                                                className={`block px-1.5 pb-1.5 text-left text-[11px] ${
-                                                    isActive ? 'font-medium text-olive' : 'text-muted'
-                                                }`}
-                                            >
-                                                {look.code}
-                                            </span>
+
+                                                {isActive && (
+                                                    <span className="absolute right-2 sm:right-3 top-[48%] z-20 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full border border-[#DCDAD5] bg-[#FFFFFF]/90 text-[10px] font-medium uppercase tracking-[0.14em] text-[#111111] transition-transform group-hover:scale-105">
+                                                        View
+                                                    </span>
+                                                )}
+                                            </div>
                                         </button>
                                     );
                                 })}
                             </div>
-                        </div>
-                    </div>
 
-                    <aside className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface lg:sticky lg:top-24">
-                        <div className="flex items-center justify-between border-b border-line px-5 py-4">
-                            <h2 className="text-base font-semibold text-ink">In this look</h2>
-                            <span className="badge bg-subtle text-muted">
-                                {items.length} {items.length === 1 ? 'piece' : 'pieces'}
+                            {/* Bottom Numbered Navigation */}
+                            <div className="mx-6 md:mx-10 flex flex-wrap items-center justify-between gap-4 border-t border-[#E5E5E5] pt-3">
+                                <div className="flex items-center gap-1.5 sm:gap-2">
+                                    {looks.map((look, index) => {
+                                        const isActive = index === activeIndex;
+                                        return (
+                                            <button
+                                                key={look.id}
+                                                type="button"
+                                                onClick={() => goToLook(index)}
+                                                className={`px-2 py-1 text-xs font-medium tracking-wider transition-colors ${isActive
+                                                        ? 'border-b border-[#111111] text-[#111111]'
+                                                        : 'text-[#7A7873] hover:text-[#111111]'
+                                                    }`}
+                                            >
+                                                {look.code}
+                                            </button>
+                                        );
+                                    })}
+                                    <span className="ml-3 text-xs text-[#7A7873]">
+                                        {activeLook.title}
+                                    </span>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setViewMode('single')}
+                                    className="text-xs font-medium uppercase tracking-[0.12em] text-[#111111] hover:underline"
+                                >
+                                    Inspect Look {activeLook.code} →
+                                </button>
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            {/* Single Look Mode Header */}
+                            <div className="flex items-start justify-between gap-4 px-6 md:px-10">
+                                <div>
+                                    <p className="text-[10px] uppercase tracking-[0.18em] text-[#7A7873]">
+                                        LOOK {activeLook.code}
+                                    </p>
+                                    <h2 className="mt-0.5 font-[family-name:var(--font-display)] text-3xl md:text-4xl font-semibold tracking-tight text-[#111111]">
+                                        {activeLook.title}
+                                    </h2>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setViewMode('lineup');
+                                        setHighlightedProductId(null);
+                                    }}
+                                    aria-label="Close single look view"
+                                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#DCDAD5] bg-[#FFFFFF] text-[#111111] transition-colors hover:border-[#111111]"
+                                >
+                                    <X className="h-4 w-4" strokeWidth={1.5} />
+                                </button>
+                            </div>
+
+                            {/* Single Look Interactive Hotspot Stage */}
+                            <div className="relative my-4 flex flex-1 items-center justify-center px-6 md:px-10">
+                                <div className="relative aspect-[2/3] w-full max-w-[360px] bg-transparent">
+                                    <img
+                                        src={activeLook.hero_image}
+                                        alt={`Look ${activeLook.code} ${activeLook.title}`}
+                                        className="relative z-10 h-full w-full object-contain"
+                                    />
+
+                                    {items.map((lookItem) => {
+                                        const isHighlighted = highlightedProductId === lookItem.product_id;
+                                        const chosenVariant = getChosenVariant(lookItem);
+                                        const price = chosenVariant?.price_override_idr ?? lookItem.product?.price_idr ?? 0;
+
+                                        return (
+                                            <div
+                                                key={lookItem.id}
+                                                style={{
+                                                    left: `${lookItem.pin_x}%`,
+                                                    top: `${lookItem.pin_y}%`,
+                                                }}
+                                                className="absolute -translate-x-1/2 -translate-y-1/2 z-20"
+                                            >
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setHighlightedProductId(
+                                                            isHighlighted ? null : lookItem.product_id,
+                                                        )
+                                                    }
+                                                    aria-label={`Highlight ${lookItem.product?.name ?? 'piece'}`}
+                                                    className={`flex h-6 w-6 items-center justify-center rounded-full border transition-transform ${isHighlighted
+                                                            ? 'scale-125 border-[#111111] bg-[#111111]'
+                                                            : 'border-[#111111]/40 bg-[#FFFFFF]/90 hover:scale-110'
+                                                        }`}
+                                                >
+                                                    <span
+                                                        className={`h-2 w-2 rounded-full ${isHighlighted ? 'bg-[#FFFFFF]' : 'bg-[#111111]'
+                                                            }`}
+                                                    />
+                                                </button>
+
+                                                {isHighlighted && lookItem.product && (
+                                                    <div className="pointer-events-none absolute left-8 top-1/2 -translate-y-1/2 whitespace-nowrap border border-[#111111] bg-[#FFFFFF] px-2.5 py-1.5 text-left">
+                                                        <p className="text-[10px] font-medium uppercase tracking-wider text-[#111111]">
+                                                            {lookItem.product.name}
+                                                        </p>
+                                                        <p className="text-[10px] text-[#7A7873]">
+                                                            {formatIdr(price)}
+                                                        </p>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Single Look Footer Caption */}
+                            <div className="mx-6 md:mx-10 flex items-center justify-between border-t border-[#E5E5E5] pt-4">
+                                <button
+                                    type="button"
+                                    onClick={() => goToLook(activeIndex - 1)}
+                                    className="text-xs uppercase tracking-[0.12em] text-[#7A7873] hover:text-[#111111]"
+                                >
+                                    ← Prev
+                                </button>
+                                <p className="text-[10px] uppercase tracking-[0.2em] text-[#7A7873]">
+                                    TAP A DOT TO SHOP THE PIECE
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => goToLook(activeIndex + 1)}
+                                    className="text-xs uppercase tracking-[0.12em] text-[#7A7873] hover:text-[#111111]"
+                                >
+                                    Next →
+                                </button>
+                            </div>
+                        </>
+                    )}
+                </div>
+
+                {/* Right Panel: In This Look */}
+                <aside className="flex flex-col justify-between border-t lg:border-t-0 lg:border-l border-[#E5E5E5] bg-[#FFFFFF]">
+                    <div>
+                        <div className="flex items-center justify-between border-b border-[#E5E5E5] px-6 py-5">
+                            <h2 className="text-sm font-medium text-[#111111]">In this look</h2>
+                            <span className="text-[10px] uppercase tracking-[0.16em] text-[#7A7873]">
+                                {items.length} PIECES
                             </span>
                         </div>
 
-                        <div className="divide-y divide-line">
-                            {items.length === 0 && (
-                                <p className="px-5 py-8 text-sm text-muted">This look has no pieces yet.</p>
-                            )}
-
-                            {items.map((lookItem) => {
+                        <div className="divide-y divide-[#E5E5E5]">
+                            {items.map((lookItem, itemIndex) => {
                                 const product = lookItem.product;
                                 if (!product) {
                                     return null;
@@ -371,38 +517,70 @@ export default function LookbookSection({ looks = [] }) {
                                 const chosenVariant = getChosenVariant(lookItem);
                                 const isHighlighted = highlightedProductId === product.id;
                                 const isBusy = submittingItemId === lookItem.id;
-                                const canAdd =
-                                    chosenVariant && chosenVariant.is_available && chosenVariant.stock > 0;
+                                const canAdd = chosenVariant && chosenVariant.is_available && chosenVariant.stock > 0;
+                                const currentPrice = chosenVariant?.price_override_idr ?? product.price_idr;
 
                                 return (
                                     <div
-                                        key={lookItem.id}
+                                        key={`${panelAnimationKey}-${lookItem.id}`}
                                         onMouseEnter={() => setHighlightedProductId(product.id)}
                                         onMouseLeave={() => setHighlightedProductId(null)}
-                                        className={`flex gap-3.5 px-5 py-4 transition-colors ${
-                                            isHighlighted ? 'bg-subtle/70' : 'bg-surface'
+                                        style={{
+                                            animationDelay: `${itemIndex * 55}ms`,
+                                            transitionTimingFunction: PANEL_EASE,
+                                        }}
+                                        className={`lookbook-panel-item group relative flex gap-4 overflow-hidden px-6 py-4 transition-[background-color,transform] duration-300 motion-reduce:transform-none ${
+                                            isHighlighted
+                                                ? 'translate-x-px bg-[#F5F5F4]'
+                                                : 'bg-[#FFFFFF] hover:translate-x-px hover:bg-[#F5F5F4]'
                                         }`}
                                     >
-                                        <div className="flex h-20 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-subtle">
-                                            <ProductImage
+                                        <span
+                                            aria-hidden="true"
+                                            style={{ transitionTimingFunction: PANEL_EASE }}
+                                            className={`absolute inset-y-2 left-0 w-px transition-opacity duration-300 motion-reduce:transition-none ${isHighlighted ? 'bg-[#111111] opacity-100' : 'opacity-0'
+                                                }`}
+                                        />
+
+                                        <div
+                                            style={{ transitionTimingFunction: PANEL_EASE }}
+                                            className={`group/thumb h-20 w-16 shrink-0 border bg-[#EFEFED] flex items-center justify-center overflow-hidden transition-[border-color,transform] duration-300 motion-reduce:transition-none ${
+                                                isHighlighted
+                                                    ? 'border-[#DCDAD5] scale-[1.02]'
+                                                    : 'border-[#E5E5E5]'
+                                            }`}
+                                        >
+                                            <img
+                                                key={`${product.id}-${chosenVariant?.id ?? 'default'}`}
                                                 src={product.primary_image}
                                                 alt={product.name}
-                                                className="h-full w-full object-contain p-1"
+                                                className="lookbook-soft-in h-full w-full object-contain p-1 transition-transform duration-500 group-hover/thumb:scale-[1.05] motion-reduce:transform-none motion-reduce:transition-none"
                                             />
                                         </div>
 
-                                        <div className="flex min-w-0 flex-1 flex-col">
+                                        <div className="flex flex-1 flex-col justify-between min-w-0">
                                             <div>
-                                                <p className="text-[11px] text-muted">{titleCase(product.eyebrow)}</p>
-                                                <h3 className="mt-0.5 truncate text-sm font-medium text-ink">
-                                                    {titleCase(product.name)}
+                                                <p className="text-[10px] uppercase tracking-[0.14em] text-[#7A7873]">
+                                                    {product.eyebrow}
+                                                </p>
+                                                <h3 className="mt-0.5 truncate text-xs font-medium uppercase tracking-wide text-[#111111]">
+                                                    {product.name}
                                                 </h3>
-                                                <p className="mt-1 text-sm font-medium text-ink">
-                                                    {formatIdr(chosenVariant?.price_override_idr ?? product.price_idr)}
+                                                <p
+                                                    className="mt-1 text-xs font-medium text-[#111111]"
+                                                    aria-live="polite"
+                                                    aria-atomic="true"
+                                                >
+                                                    <span
+                                                        key={currentPrice}
+                                                        className="lookbook-soft-in inline-block"
+                                                    >
+                                                        {formatIdr(currentPrice)}
+                                                    </span>
                                                 </p>
                                             </div>
 
-                                            <div className="mt-3 flex items-center justify-between gap-2">
+                                            <div className="mt-2.5 flex items-center justify-between gap-2">
                                                 <select
                                                     aria-label={`Select size for ${product.name}`}
                                                     value={chosenVariant?.id ?? ''}
@@ -412,7 +590,8 @@ export default function LookbookSection({ looks = [] }) {
                                                             [product.id]: Number(e.target.value),
                                                         }))
                                                     }
-                                                    className="rounded-md border border-line-strong bg-surface px-2 py-1.5 text-xs font-medium text-ink focus:border-ink focus:outline-none"
+                                                    style={{ transitionTimingFunction: PANEL_EASE }}
+                                                    className="border border-[#DCDAD5] bg-[#FFFFFF] px-2 py-1 text-[11px] font-medium text-[#111111] transition-colors duration-200 hover:border-[#111111] focus:border-[#111111] focus:outline-none disabled:opacity-40 motion-reduce:transition-none"
                                                 >
                                                     {variants.map((variant) => (
                                                         <option
@@ -429,11 +608,34 @@ export default function LookbookSection({ looks = [] }) {
                                                 <button
                                                     type="button"
                                                     disabled={!canAdd || isBusy}
+                                                    aria-busy={isBusy ? 'true' : undefined}
+                                                    aria-label={
+                                                        isBusy
+                                                            ? `Adding ${product.name} to bag`
+                                                            : `Add ${product.name} to bag`
+                                                    }
                                                     onClick={() => handleAddSingleItem(lookItem)}
-                                                    className="inline-flex items-center gap-1.5 rounded-md border border-line-strong px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-ink hover:bg-ink hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                                                    style={{ transitionTimingFunction: PANEL_EASE }}
+                                                    className="group inline-flex items-center gap-1 border border-[#DCDAD5] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider text-[#111111] transition-[background-color,border-color,color,transform,opacity] duration-200 hover:border-[#111111] hover:bg-[#111111] hover:text-[#FFFFFF] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[#DCDAD5] disabled:hover:bg-[#FFFFFF] disabled:hover:text-[#111111] disabled:active:scale-100 motion-reduce:transform-none motion-reduce:transition-none"
                                                 >
-                                                    <Plus className="h-3 w-3" strokeWidth={2} />
-                                                    <span>{isBusy ? 'Adding…' : 'Add'}</span>
+                                                    <Plus
+                                                        style={{ transitionTimingFunction: PANEL_EASE }}
+                                                        className="h-3 w-3 transition-transform duration-200 group-hover:rotate-90 group-disabled:rotate-0 motion-reduce:transform-none motion-reduce:transition-none"
+                                                        strokeWidth={1.5}
+                                                    />
+                                                    <span className="flex min-w-[3.25rem] items-center justify-center gap-1.5">
+                                                        {isBusy ? (
+                                                            <>
+                                                                <span
+                                                                    aria-hidden="true"
+                                                                    className="lookbook-busy-dot inline-block h-1 w-1 rounded-full bg-current"
+                                                                />
+                                                                <span>Adding</span>
+                                                            </>
+                                                        ) : (
+                                                            <span>Add</span>
+                                                        )}
+                                                    </span>
                                                 </button>
                                             </div>
                                         </div>
@@ -441,25 +643,28 @@ export default function LookbookSection({ looks = [] }) {
                                 );
                             })}
                         </div>
+                    </div>
 
-                        <div className="border-t border-line bg-surface px-5 py-5">
-                            <div className="flex items-center justify-between text-sm">
-                                <span className="text-muted">Complete the look</span>
-                                <span className="font-semibold text-ink">{formatIdr(outfitTotalIdr)}</span>
-                            </div>
-
-                            <button
-                                type="button"
-                                disabled={submittingOutfit || items.length === 0}
-                                onClick={handleAddOutfit}
-                                className="btn-primary mt-3.5 w-full justify-between"
-                            >
-                                <span>{submittingOutfit ? 'Adding outfit…' : 'Add outfit to bag'}</span>
-                                <ArrowRight className="h-4 w-4" strokeWidth={1.8} />
-                            </button>
+                    {/* Complete the Look Footer */}
+                    <div className="border-t border-[#E5E5E5] px-6 py-5 bg-[#FFFFFF]">
+                        <div className="flex items-center justify-between text-xs">
+                            <span className="text-[#7A7873]">Complete the look</span>
+                            <span className="font-semibold text-[#111111]">
+                                {formatIdr(outfitTotalIdr)}
+                            </span>
                         </div>
-                    </aside>
-                </div>
+
+                        <button
+                            type="button"
+                            disabled={submittingOutfit || items.length === 0}
+                            onClick={handleAddOutfit}
+                            className="mt-3.5 flex w-full items-center justify-between bg-[#111111] px-5 py-3.5 text-xs font-medium uppercase tracking-[0.14em] text-[#FFFFFF] transition-colors hover:bg-[#1C1C1C] disabled:opacity-50"
+                        >
+                            <span>{submittingOutfit ? 'Adding...' : 'Add outfit to bag'}</span>
+                            <span>→</span>
+                        </button>
+                    </div>
+                </aside>
             </div>
         </section>
     );
