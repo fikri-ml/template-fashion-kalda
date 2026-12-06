@@ -1,4 +1,5 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { useEffect } from 'react';
 import StorefrontLayout from '../Layouts/StorefrontLayout';
 import { formatIdr } from '../utils/formatIdr';
 
@@ -18,6 +19,19 @@ export default function Checkout({ shippingOptions = [], paymentOptions = [] }) 
         payment_method: paymentOptions[0]?.code ?? 'va_bca',
         notes: '',
     });
+
+    useEffect(() => {
+        if (!auth?.user) {
+            return;
+        }
+
+        if (!data.customer_name && auth.user.name) {
+            setData('customer_name', auth.user.name);
+        }
+        if (!data.customer_email && auth.user.email) {
+            setData('customer_email', auth.user.email);
+        }
+    }, [auth?.user?.id]);
 
     const selectedShipping = shippingOptions.find((o) => o.code === data.shipping_method) ?? shippingOptions[0];
     const shippingCostIdr = Number(selectedShipping?.cost_idr ?? 0);

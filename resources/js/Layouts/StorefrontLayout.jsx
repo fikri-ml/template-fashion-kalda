@@ -1,5 +1,5 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import BagDrawer from '../Components/BagDrawer';
 
 const BagDrawerContext = createContext({
@@ -32,10 +32,32 @@ const faqs = [
 
 const WHATSAPP_NUMBER = '6283171715438';
 
-export default function StorefrontLayout({ children }) {
-    const { bag, auth } = usePage().props;
+const ANNOUNCEMENT_TONES = {
+    ink: 'border-[#2A2A2A] bg-[#111111] text-[#F5F5F4]',
+    stone: 'border-[#DCD9D2] bg-[#EAE8E3] text-[#111111]',
+    olive: 'border-[#4D5A45] bg-[#5C6B52] text-[#F5F5F4]',
+    surface: 'border-[#E5E5E5] bg-[#FFFFFF] text-[#111111]',
+};
+
+export default function StorefrontLayout({ children, homeSections = [] }) {
+    const { bag, auth, siteSettings, announcements = [] } = usePage().props;
     const { url } = usePage();
     const user = auth?.user ?? null;
+
+    const brand = siteSettings?.brand ?? {};
+    const contact = siteSettings?.contact ?? {};
+    const activeAnnouncement = Array.isArray(announcements) && announcements.length > 0 ? announcements[0] : null;
+    const whatsappNumber = contact.whatsapp_number || WHATSAPP_NUMBER;
+    const whatsappDisplay = contact.whatsapp_display || '+62 831 7171 5438';
+    const whatsappDefaultMessage =
+        contact.whatsapp_default_message ||
+        'Halo KALDA Studio, saya ingin bertanya mengenai koleksi/pesanan.';
+    const studioEmail = contact.email || 'studio@kalda-archive.id';
+    const faqSection = Array.isArray(homeSections)
+        ? homeSections.find((s) => s.section_key === 'faq_list')
+        : null;
+    const activeFaqs =
+        faqSection?.payload_json?.items?.length > 0 ? faqSection.payload_json.items : faqs;
 
     const [isBagOpen, setIsBagOpen] = useState(false);
     const [isLoginOpen, setIsLoginOpen] = useState(false);
@@ -47,6 +69,23 @@ export default function StorefrontLayout({ children }) {
     const bagCount = bag?.count ?? 0;
 
     const isHomePage = url === '/' || url.startsWith('/#');
+
+    useEffect(() => {
+        if (!isLoginOpen && !isAccountMenuOpen) {
+            return undefined;
+        }
+
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape') {
+                setIsLoginOpen(false);
+                setIsAccountMenuOpen(false);
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isLoginOpen, isAccountMenuOpen]);
 
     const { data, setData, post, processing, errors, reset, clearErrors } = useForm({
         role: 'customer',
@@ -122,6 +161,24 @@ export default function StorefrontLayout({ children }) {
             }}
         >
             <div className="min-h-screen bg-[#F5F5F4] text-[#111111] flex flex-col">
+                {activeAnnouncement && (
+                    <div
+                        className={`border-b px-4 py-2 text-center text-[11px] tracking-[0.12em] ${
+                            ANNOUNCEMENT_TONES[activeAnnouncement.bg_tone] || ANNOUNCEMENT_TONES.ink
+                        }`}
+                    >
+                        <span className="font-medium uppercase">{activeAnnouncement.title}</span>
+                        {activeAnnouncement.link_label && activeAnnouncement.link_url && (
+                            <a
+                                href={activeAnnouncement.link_url}
+                                className="ml-3 underline underline-offset-4 hover:opacity-80"
+                            >
+                                {activeAnnouncement.link_label}
+                            </a>
+                        )}
+                    </div>
+                )}
+
                 <header className="sticky top-0 z-40 border-b border-[#E5E5E5] bg-[#F5F5F4]/95 backdrop-blur-sm">
                     <div className="grid h-16 w-full grid-cols-[1fr_auto_1fr] items-center px-6 md:px-10">
                         {/* Kiri: KALDA */}
@@ -130,7 +187,7 @@ export default function StorefrontLayout({ children }) {
                                 href="/"
                                 className="font-[family-name:var(--font-display)] text-2xl md:text-3xl font-semibold tracking-[0.18em] uppercase text-[#111111]"
                             >
-                                KALDA
+                                {brand.name || 'KALDA'}
                             </Link>
                         </div>
 
@@ -344,7 +401,7 @@ export default function StorefrontLayout({ children }) {
                                     </div>
 
                                     <div className="md:col-span-8 divide-y divide-[#E5E5E5] border-t border-b border-[#E5E5E5]">
-                                        {faqs.map((item, idx) => {
+                                        {activeFaqs.map((item, idx) => {
                                             const isOpen = openFaqIndex === idx;
                                             return (
                                                 <div key={idx} className="py-5 md:py-6">
@@ -642,7 +699,7 @@ export default function StorefrontLayout({ children }) {
                                                 onChange={(e) => setData('email', e.target.value)}
                                                 placeholder={
                                                     data.role === 'admin'
-                                                        ? 'admin@kalda-archive.id'
+                                                        ? 'admin@kalda.id'
                                                         : 'nama@email.com'
                                                 }
                                                 className="w-full rounded-xl border border-[#D4D1C9] bg-[#FFFFFF] py-3 pl-10 pr-4 text-xs text-[#111111] placeholder:text-[#8C8982] focus:border-[#111111] focus:outline-none"
