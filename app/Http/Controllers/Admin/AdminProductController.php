@@ -4,52 +4,44 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
-use App\Models\ProductVariant;
+use App\Services\ProductService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class AdminProductController extends Controller
 {
-    public function index(): Response
+    public function __construct(private readonly ProductService $productService) {}
+
+    public function index(Request $request): Response
     {
-        $products = Product::query()
-            ->orderBy('sort_order')
-            ->orderByDesc('id')
-            ->with(['variants' => fn ($q) => $q->orderBy('id')])
-            ->get();
+        $filters = [
+            'search' => (string) $request->query('search', ''),
+            'category' => (string) $request->query('category', 'all'),
+            'status' => (string) $request->query('status', 'all'),
+            'featured' => (string) $request->query('featured', 'all'),
+        ];
 
         return Inertia::render('Admin/Products', [
-            'products' => $products,
+            'products' => $this->productService->paginateForAdmin($filters, 15),
+            'filters' => $filters,
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $validated = $this->validateProduct($request);
+        $galleryFiles = $this->normalizeUploadedFiles($request->file('gallery_image_files', []));
 
-        DB::transaction(function () use ($validated): void {
-            $product = Product::create([
-                'sku' => $validated['sku'],
-                'name' => $validated['name'],
-                'slug' => $validated['slug'] ?: Str::slug($validated['name']),
-                'category' => $validated['category'],
-                'eyebrow' => $validated['eyebrow'],
-                'description' => $validated['description'] ?? null,
-                'price_idr' => $validated['price_idr'],
-                'primary_image' => $validated['primary_image'],
-                'gallery_images' => $validated['gallery_images'] ?: [$validated['primary_image']],
-                'is_featured_sneaker' => (bool) ($validated['is_featured_sneaker'] ?? false),
-                'is_active' => (bool) ($validated['is_active'] ?? true),
-                'sort_order' => (int) ($validated['sort_order'] ?? 0),
-            ]);
-
-            $this->syncVariants($product, $validated['variants']);
-        });
+        $this->productService->create(
+            $validated,
+            $request->file('primary_image_file'),
+            $galleryFiles,
+            $request->user()?->id,
+        );
 
         return back()->with('success', 'Product created.');
     }
@@ -57,32 +49,22 @@ class AdminProductController extends Controller
     public function update(Request $request, Product $product): RedirectResponse
     {
         $validated = $this->validateProduct($request, $product->id);
+        $galleryFiles = $this->normalizeUploadedFiles($request->file('gallery_image_files', []));
 
-        DB::transaction(function () use ($product, $validated): void {
-            $product->update([
-                'sku' => $validated['sku'],
-                'name' => $validated['name'],
-                'slug' => $validated['slug'] ?: Str::slug($validated['name']),
-                'category' => $validated['category'],
-                'eyebrow' => $validated['eyebrow'],
-                'description' => $validated['description'] ?? null,
-                'price_idr' => $validated['price_idr'],
-                'primary_image' => $validated['primary_image'],
-                'gallery_images' => $validated['gallery_images'] ?: [$validated['primary_image']],
-                'is_featured_sneaker' => (bool) ($validated['is_featured_sneaker'] ?? false),
-                'is_active' => (bool) ($validated['is_active'] ?? true),
-                'sort_order' => (int) ($validated['sort_order'] ?? 0),
-            ]);
+        $updated = $this->productService->update(
+            $product,
+            $validated,
+            $request->file('primary_image_file'),
+            $galleryFiles,
+            $request->user()?->id,
+        );
 
-            $this->syncVariants($product, $validated['variants']);
-        });
-
-        return back()->with('success', "Product {$product->name} updated.");
+        return back()->with('success', "Product {$updated->name} updated.");
     }
 
     public function destroy(Product $product): RedirectResponse
     {
-        $product->delete();
+        $this->productService->delete($product);
 
         return back()->with('success', 'Product deleted.');
     }
@@ -100,9 +82,13 @@ class AdminProductController extends Controller
             'eyebrow' => ['required', 'string', 'max:80'],
             'description' => ['nullable', 'string', 'max:2000'],
             'price_idr' => ['required', 'integer', 'min:1000'],
-            'primary_image' => ['required', 'string', 'max:255'],
+            'primary_image' => ['nullable', 'string', 'max:255'],
+            'primary_media_id' => ['nullable', 'integer', 'exists:media_assets,id'],
+            'primary_image_file' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp,gif', 'max:5120'],
             'gallery_images' => ['nullable', 'array'],
-            'gallery_images.*' => ['string', 'max:255'],
+            'gallery_images.*' => ['nullable', 'string', 'max:255'],
+            'gallery_image_files' => ['nullable', 'array', 'max:10'],
+            'gallery_image_files.*' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp,gif', 'max:5120'],
             'is_featured_sneaker' => ['boolean'],
             'is_active' => ['boolean'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
@@ -115,26 +101,22 @@ class AdminProductController extends Controller
     }
 
     /**
-     * @param  array<int, array<string, mixed>>  $variants
+     * @param  UploadedFile|array<int, UploadedFile|null>|null  $files
+     * @return array<int, UploadedFile>
      */
-    private function syncVariants(Product $product, array $variants): void
+    private function normalizeUploadedFiles(UploadedFile|array|null $files): array
     {
-        $keptIds = [];
-
-        foreach ($variants as $variantData) {
-            $variant = ProductVariant::updateOrCreate(
-                [
-                    'product_id' => $product->id,
-                    'size_label' => $variantData['size_label'],
-                ],
-                [
-                    'stock' => (int) $variantData['stock'],
-                    'is_available' => (bool) ($variantData['is_available'] ?? true),
-                ]
-            );
-            $keptIds[] = $variant->id;
+        if ($files instanceof UploadedFile) {
+            return [$files];
         }
 
-        $product->variants()->whereNotIn('id', $keptIds)->delete();
+        if (! is_array($files)) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            $files,
+            fn (mixed $file): bool => $file instanceof UploadedFile,
+        ));
     }
 }

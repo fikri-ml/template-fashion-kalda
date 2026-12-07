@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\BagService;
+use App\Services\CmsService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -10,9 +11,10 @@ class HandleInertiaRequests extends Middleware
 {
     protected $rootView = 'app';
 
-    public function __construct(private readonly BagService $bagService)
-    {
-    }
+    public function __construct(
+        private readonly BagService $bagService,
+        private readonly CmsService $cmsService,
+    ) {}
 
     public function version(Request $request): ?string
     {
@@ -34,7 +36,9 @@ class HandleInertiaRequests extends Middleware
                     'role' => $request->user()->role,
                 ] : null,
             ],
-            'bag' => fn () => $this->bagService->getBag($request),
+            'bag' => fn (): array => $this->bagService->getBag($request),
+            'siteSettings' => fn (): array => $this->cmsService->getStorefrontSitePayload(),
+            'announcements' => fn () => $this->cmsService->getActiveAnnouncementBars(),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

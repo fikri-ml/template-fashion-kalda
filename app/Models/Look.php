@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -17,6 +18,7 @@ class Look extends Model
         'slug',
         'subtitle',
         'hero_image',
+        'hero_media_id',
         'is_active',
         'sort_order',
     ];
@@ -24,9 +26,15 @@ class Look extends Model
     protected function casts(): array
     {
         return [
+            'hero_media_id' => 'integer',
             'is_active' => 'boolean',
             'sort_order' => 'integer',
         ];
+    }
+
+    public function heroMedia(): BelongsTo
+    {
+        return $this->belongsTo(MediaAsset::class, 'hero_media_id');
     }
 
     public function items(): HasMany

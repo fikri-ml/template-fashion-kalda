@@ -2,13 +2,19 @@
 
 namespace Database\Seeders;
 
+use App\Models\Banner;
+use App\Models\CmsPage;
+use App\Models\CmsSection;
 use App\Models\Look;
 use App\Models\LookItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\SiteSetting;
 use App\Models\User;
+use App\Services\CmsService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
@@ -20,6 +26,7 @@ class DatabaseSeeder extends Seeder
         $this->seedUsers();
         $productsBySku = $this->seedProducts();
         $this->seedLooks($productsBySku);
+        $this->seedCmsDefaults();
     }
 
     private function seedUsers(): void
@@ -334,5 +341,95 @@ class DatabaseSeeder extends Seeder
                 ->whereNotIn('product_id', $keptProductIds)
                 ->delete();
         }
+    }
+
+    private function seedCmsDefaults(): void
+    {
+        $cmsService = app(CmsService::class);
+        $defaults = $cmsService->defaultSettingsMap();
+
+        foreach ($defaults as $key => $value) {
+            [$group] = explode('.', $key, 2);
+
+            $type = match (true) {
+                is_array($value) => 'json',
+                is_bool($value) => 'boolean',
+                strlen((string) $value) > 140 => 'text',
+                default => 'string',
+            };
+
+            SiteSetting::updateOrCreate(
+                ['key' => $key],
+                [
+                    'group' => $group,
+                    'type' => $type,
+                    'value' => $value,
+                ]
+            );
+        }
+
+        Cache::forget(CmsService::SETTINGS_CACHE_KEY);
+
+        $homePage = CmsPage::updateOrCreate(
+            ['slug' => 'home'],
+            [
+                'title' => 'Storefront Home',
+                'meta_title' => 'KALDA — Editorial Footwear & Lookbook',
+                'meta_description' => 'Jakarta Studio Archive — Kurasi Alas Kaki Pilihan.',
+                'is_published' => true,
+                'published_at' => now(),
+                'sort_order' => 1,
+            ]
+        );
+
+        CmsSection::updateOrCreate(
+            [
+                'cms_page_id' => $homePage->id,
+                'section_key' => 'faq_list',
+            ],
+            [
+                'type' => 'faq_group',
+                'title' => 'FAQ',
+                'subtitle' => 'Support & Informasi',
+                'body' => 'Pertanyaan umum seputar keaslian arsip, pengiriman, dan penukaran ukuran.',
+                'payload_json' => [
+                    'items' => [
+                        [
+                            'question' => 'Apakah semua produk di KALDA dijamin original?',
+                            'answer' => 'Ya. Setiap pasang sepatu dan rilisan arsip telah melalui proses kurasi dan verifikasi keaslian secara ketat oleh tim studio kami.',
+                        ],
+                        [
+                            'question' => 'Bagaimana estimasi waktu pengiriman pesanan?',
+                            'answer' => 'Pesanan diproses dalam 1×24 jam pada hari kerja. Area Jabodetabek 1–2 hari kerja, luar kota 2–5 hari kerja.',
+                        ],
+                        [
+                            'question' => 'Apakah ukuran yang sudah dibeli dapat ditukar?',
+                            'answer' => 'Penukaran ukuran maksimal 3 hari setelah barang diterima, selama kondisi belum dipakai, tag terpasang, dan kotak utuh.',
+                        ],
+                        [
+                            'question' => 'Metode pembayaran apa saja yang diterima?',
+                            'answer' => 'Virtual Account bank utama di Indonesia, QRIS, serta kartu kredit/debit dalam mata uang IDR.',
+                        ],
+                    ],
+                ],
+                'is_active' => true,
+                'sort_order' => 1,
+            ]
+        );
+
+        Banner::updateOrCreate(
+            [
+                'title' => 'Jakarta Studio Archive — Free Same-Day Dispatch in South Jakarta',
+                'placement' => 'announcement_bar',
+            ],
+            [
+                'message' => 'Complimentary studio authentication on every archival release.',
+                'link_label' => 'Explore Lookbook',
+                'link_url' => '/#lookbook',
+                'bg_tone' => 'ink',
+                'is_active' => true,
+                'sort_order' => 1,
+            ]
+        );
     }
 }

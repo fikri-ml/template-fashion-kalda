@@ -40,4 +40,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(Order::class);
     }
+
+    public function bagItems(): HasMany
+    {
+        return $this->hasMany(BagItem::class);
+    }
 }

@@ -1,18 +1,34 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminAccountController;
 use App\Http\Controllers\Admin\AdminAuthController;
+use App\Http\Controllers\Admin\AdminBannerController;
+use App\Http\Controllers\Admin\AdminCmsPageController;
 use App\Http\Controllers\Admin\AdminLookController;
+use App\Http\Controllers\Admin\AdminMediaController;
 use App\Http\Controllers\Admin\AdminOrderController;
 use App\Http\Controllers\Admin\AdminProductController;
+use App\Http\Controllers\Admin\AdminSiteSettingController;
+use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BagController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\StorefrontController;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Http\Request;
-use Inertia\Inertia;
-
 
 Route::get('/', [StorefrontController::class, 'index'])->name('home');
+
+Route::post('/login', [AuthController::class, 'login'])->name('login.attempt');
+Route::post('/register', [AuthController::class, 'register'])->name('register.store');
+Route::post('/register/send-otp', [AuthController::class, 'sendRegisterOtp'])
+    ->middleware('throttle:5,1,register-send-otp')
+    ->name('register.otp.send');
+Route::post('/register/verify-otp', [AuthController::class, 'verifyRegisterOtp'])
+    ->middleware('throttle:10,1,register-verify-otp')
+    ->name('register.otp.verify');
+Route::post('/register/resend-otp', [AuthController::class, 'resendRegisterOtp'])
+    ->middleware('throttle:5,1,register-resend-otp')
+    ->name('register.otp.resend');
+Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 Route::prefix('bag')->name('bag.')->group(function (): void {
     Route::post('/items', [BagController::class, 'store'])->name('items.store');
@@ -29,8 +45,14 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
     Route::get('/login', [AdminAuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AdminAuthController::class, 'login'])->name('login.attempt');
 
+    Route::get('/forgot-password', [AdminAuthController::class, 'showForgotPassword'])->name('password.request');
+    Route::post('/forgot-password', [AdminAuthController::class, 'sendResetLink'])->name('password.email');
+    Route::get('/reset-password/{token}', [AdminAuthController::class, 'showResetPassword'])->name('password.reset');
+    Route::post('/reset-password', [AdminAuthController::class, 'resetPassword'])->name('password.store');
+
     Route::middleware(['admin'])->group(function (): void {
         Route::post('/logout', [AdminAuthController::class, 'logout'])->name('logout');
+        Route::put('/password', [AdminAccountController::class, 'updatePassword'])->name('password.update');
         Route::get('/', fn () => redirect()->route('admin.products.index'))->name('dashboard');
 
         Route::get('/products', [AdminProductController::class, 'index'])->name('products.index');
@@ -45,6 +67,26 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
 
         Route::get('/orders', [AdminOrderController::class, 'index'])->name('orders.index');
         Route::patch('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])->name('orders.status');
+
+        Route::get('/settings', [AdminSiteSettingController::class, 'index'])->name('settings.index');
+        Route::put('/settings', [AdminSiteSettingController::class, 'update'])->name('settings.update');
+
+        Route::get('/banners', [AdminBannerController::class, 'index'])->name('banners.index');
+        Route::post('/banners', [AdminBannerController::class, 'store'])->name('banners.store');
+        Route::put('/banners/{banner}', [AdminBannerController::class, 'update'])->name('banners.update');
+        Route::delete('/banners/{banner}', [AdminBannerController::class, 'destroy'])->name('banners.destroy');
+
+        Route::get('/pages', [AdminCmsPageController::class, 'index'])->name('pages.index');
+        Route::post('/pages', [AdminCmsPageController::class, 'store'])->name('pages.store');
+        Route::put('/pages/{cmsPage}', [AdminCmsPageController::class, 'update'])->name('pages.update');
+        Route::delete('/pages/{cmsPage}', [AdminCmsPageController::class, 'destroy'])->name('pages.destroy');
+        Route::post('/pages/{cmsPage}/sections', [AdminCmsPageController::class, 'storeSection'])->name('pages.sections.store');
+        Route::put('/sections/{cmsSection}', [AdminCmsPageController::class, 'updateSection'])->name('sections.update');
+        Route::delete('/sections/{cmsSection}', [AdminCmsPageController::class, 'destroySection'])->name('sections.destroy');
+
+        Route::get('/media', [AdminMediaController::class, 'index'])->name('media.index');
+        Route::post('/media', [AdminMediaController::class, 'store'])->name('media.store');
+        Route::patch('/media/{mediaAsset}', [AdminMediaController::class, 'update'])->name('media.update');
+        Route::delete('/media/{mediaAsset}', [AdminMediaController::class, 'destroy'])->name('media.destroy');
     });
 });
-
