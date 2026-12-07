@@ -121,7 +121,7 @@ class AdminCmsPageController extends Controller
             'body' => ['nullable', 'string', 'max:5000'],
             'media_asset_id' => ['nullable', 'integer', 'exists:media_assets,id'],
             'image_path' => ['nullable', 'string', 'max:255'],
-            'image_file' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp,gif', 'max:5120'],
+            'image_file' => ['nullable', 'file', 'mimes:jpeg,jpg,png,webp,gif,svg', 'max:10240'],
             'payload_json' => ['nullable', 'array'],
             'is_active' => ['boolean'],
             'sort_order' => ['nullable', 'integer', 'min:0'],

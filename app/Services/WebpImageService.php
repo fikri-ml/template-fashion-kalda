@@ -8,6 +8,7 @@ use GdImage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -88,49 +89,17 @@ class WebpImageService
         int $quality = self::DEFAULT_QUALITY,
         int $maxWidth = self::DEFAULT_MAX_WIDTH,
     ): array {
-        $normalizedDirectory = $this->normalizeDirectory($directory);
-        $contents = $this->convertToWebp($file, $quality, $maxWidth);
+        $folder = $this->resolvePublicDiskFolder($directory);
 
-        if ($contents === '') {
-            throw new RuntimeException('The WebP conversion produced an empty file.');
+        if ($this->isSvgUpload($file)) {
+            return $this->storeSvgAsset($file, $folder);
         }
 
-        $targetDirectory = public_path($normalizedDirectory);
-        File::ensureDirectoryExists($targetDirectory);
-
-        $filename = $this->filename($file);
-        $absolutePath = $targetDirectory.DIRECTORY_SEPARATOR.$filename;
-
-        if (File::put($absolutePath, $contents) === false) {
-            throw new RuntimeException("Unable to store the converted image at [{$absolutePath}].");
-        }
-
-        clearstatcache(true, $absolutePath);
-
-        $size = is_file($absolutePath) ? (int) filesize($absolutePath) : 0;
-
-        if ($size <= 0) {
-            File::delete($absolutePath);
-
-            throw new RuntimeException("The stored WebP image is empty or missing at [{$absolutePath}].");
-        }
-
-        $dimensions = @getimagesize($absolutePath);
-
-        return [
-            'path' => '/'.$normalizedDirectory.'/'.$filename,
-            'directory' => $normalizedDirectory,
-            'filename' => $filename,
-            'original_name' => $file->getClientOriginalName(),
-            'mime_type' => 'image/webp',
-            'file_size' => $size,
-            'width' => is_array($dimensions) ? (int) ($dimensions[0] ?? 0) ?: null : null,
-            'height' => is_array($dimensions) ? (int) ($dimensions[1] ?? 0) ?: null : null,
-        ];
+        return $this->storeNativeRasterAsset($file, $folder);
     }
 
     /**
-     * Upload a WebP image and register it in media_assets.
+     * Upload an image and register it in media_assets.
      */
     public function uploadAsset(
         UploadedFile $file,
@@ -141,11 +110,11 @@ class WebpImageService
         int $maxWidth = self::DEFAULT_MAX_WIDTH,
     ): MediaAsset {
         $normalizedFolder = array_key_exists($folder, self::FOLDER_DIRECTORY_MAP) ? $folder : 'general';
-        $directory = self::FOLDER_DIRECTORY_MAP[$normalizedFolder];
-        $meta = $this->storeWithMetadata($file, $directory, $quality, $maxWidth);
+        $storageFolder = $normalizedFolder === 'general' ? 'media' : $normalizedFolder;
+        $meta = $this->storeWithMetadata($file, $storageFolder, $quality, $maxWidth);
 
         return $this->mediaRepository->create([
-            'disk' => 'public_root',
+            'disk' => 'public',
             'directory' => $meta['directory'],
             'folder' => $normalizedFolder,
             'path' => $meta['path'],
@@ -214,6 +183,13 @@ class WebpImageService
      */
     public function delete(?string $path): bool
     {
+        $publicDiskPath = $this->managedPublicDiskPath($path);
+        if ($publicDiskPath !== null) {
+            return Storage::disk('public')->exists($publicDiskPath)
+                ? Storage::disk('public')->delete($publicDiskPath)
+                : false;
+        }
+
         $absolutePath = $this->managedImagePath($path);
 
         if ($absolutePath === null || ! is_file($absolutePath)) {
@@ -587,11 +563,206 @@ class WebpImageService
         return $resized;
     }
 
-    private function filename(UploadedFile $file): string
+    private function filename(UploadedFile $file, string $extension = 'webp'): string
     {
         $base = Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)) ?: 'image';
 
-        return $base.'-'.Str::lower(Str::random(12)).'.webp';
+        return $base.'-'.Str::lower(Str::random(12)).'.'.$extension;
+    }
+
+    private function isSvgUpload(UploadedFile $file): bool
+    {
+        $ext = strtolower($file->getClientOriginalExtension());
+        $mime = strtolower((string) $file->getMimeType());
+
+        return $ext === 'svg' || str_contains($mime, 'svg');
+    }
+
+    private function isTransparentPngCutout(UploadedFile $file): bool
+    {
+        $original = strtolower($file->getClientOriginalName());
+        $ext = strtolower($file->getClientOriginalExtension());
+
+        return $ext === 'png' && str_ends_with($original, '-transparent.png');
+    }
+
+    /**
+     * @return array{
+     *     path: string,
+     *     directory: string,
+     *     filename: string,
+     *     original_name: string,
+     *     mime_type: string,
+     *     file_size: int,
+     *     width: ?int,
+     *     height: ?int
+     * }
+     */
+    private function resolvePublicDiskFolder(string $directory): string
+    {
+        $trimmed = trim(str_replace('\\', '/', $directory), '/');
+
+        if (str_starts_with($trimmed, 'images/')) {
+            $trimmed = substr($trimmed, strlen('images/'));
+        }
+
+        return in_array($trimmed, ['products', 'looks', 'banners', 'cms', 'media'], true)
+            ? $trimmed
+            : 'products';
+    }
+
+    private function managedPublicDiskPath(?string $path): ?string
+    {
+        if (! is_string($path) || trim($path) === '') {
+            return null;
+        }
+
+        $urlPath = parse_url(trim($path), PHP_URL_PATH);
+        $clean = ltrim(str_replace('\\', '/', is_string($urlPath) && $urlPath !== '' ? $urlPath : trim($path)), '/');
+
+        if (! preg_match('#^storage/(products|looks|banners|cms|media)/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:png|svg|webp|jpg|jpeg|gif)$#i', $clean)) {
+            return null;
+        }
+
+        return substr($clean, strlen('storage/'));
+    }
+
+    /**
+     * @return array{
+     *     path: string,
+     *     directory: string,
+     *     filename: string,
+     *     original_name: string,
+     *     mime_type: string,
+     *     file_size: int,
+     *     width: ?int,
+     *     height: ?int
+     * }
+     */
+    private function storeSvgAsset(UploadedFile $file, string $folder): array
+    {
+        $raw = file_get_contents($file->getRealPath());
+        if (! is_string($raw) || trim($raw) === '') {
+            throw new RuntimeException('The uploaded SVG file is empty.');
+        }
+
+        $sanitized = $this->sanitizeSvg($raw);
+        $filename = $this->filename($file, 'svg');
+        $relativePath = "{$folder}/{$filename}";
+
+        if (! Storage::disk('public')->put($relativePath, $sanitized)) {
+            throw new RuntimeException("Unable to store the SVG image at [{$relativePath}].");
+        }
+
+        $size = (int) Storage::disk('public')->size($relativePath);
+        if ($size <= 0) {
+            Storage::disk('public')->delete($relativePath);
+            throw new RuntimeException("The stored SVG image is empty at [{$relativePath}].");
+        }
+
+        [$width, $height] = $this->extractSvgDimensions($sanitized);
+
+        return [
+            'path' => '/storage/'.$relativePath,
+            'directory' => 'storage/'.$folder,
+            'filename' => $filename,
+            'original_name' => $file->getClientOriginalName(),
+            'mime_type' => 'image/svg+xml',
+            'file_size' => $size,
+            'width' => $width,
+            'height' => $height,
+        ];
+    }
+
+    /**
+     * @return array{
+     *     path: string,
+     *     directory: string,
+     *     filename: string,
+     *     original_name: string,
+     *     mime_type: string,
+     *     file_size: int,
+     *     width: ?int,
+     *     height: ?int
+     * }
+     */
+    private function storeNativeRasterAsset(UploadedFile $file, string $folder): array
+    {
+        $contents = file_get_contents($file->getRealPath());
+        if (! is_string($contents) || $contents === '') {
+            throw new RuntimeException('The uploaded image file is empty.');
+        }
+
+        $ext = strtolower($file->getClientOriginalExtension());
+        if (! in_array($ext, ['png', 'jpg', 'jpeg', 'gif', 'webp'], true)) {
+            $ext = match (strtolower((string) $file->getMimeType())) {
+                'image/png' => 'png',
+                'image/jpeg', 'image/jpg' => 'jpg',
+                'image/gif' => 'gif',
+                'image/webp' => 'webp',
+                default => 'png',
+            };
+        }
+
+        $mimeType = match ($ext) {
+            'png' => 'image/png',
+            'jpg', 'jpeg' => 'image/jpeg',
+            'gif' => 'image/gif',
+            'webp' => 'image/webp',
+            default => (string) ($file->getMimeType() ?: 'image/png'),
+        };
+
+        $filename = $this->filename($file, $ext);
+        $relativePath = "{$folder}/{$filename}";
+
+        if (! Storage::disk('public')->put($relativePath, $contents)) {
+            throw new RuntimeException("Unable to store the image at [{$relativePath}].");
+        }
+
+        $size = (int) Storage::disk('public')->size($relativePath);
+        if ($size <= 0) {
+            Storage::disk('public')->delete($relativePath);
+            throw new RuntimeException("The stored image is empty at [{$relativePath}].");
+        }
+
+        $absolutePath = Storage::disk('public')->path($relativePath);
+        $dimensions = @getimagesize($absolutePath);
+
+        return [
+            'path' => '/storage/'.$relativePath,
+            'directory' => 'storage/'.$folder,
+            'filename' => $filename,
+            'original_name' => $file->getClientOriginalName(),
+            'mime_type' => $mimeType,
+            'file_size' => $size,
+            'width' => is_array($dimensions) ? (int) ($dimensions[0] ?? 0) ?: null : null,
+            'height' => is_array($dimensions) ? (int) ($dimensions[1] ?? 0) ?: null : null,
+        ];
+    }
+
+    private function sanitizeSvg(string $svg): string
+    {
+        $cleaned = preg_replace('/<script\b[^>]*>.*?<\/script>/is', '', $svg) ?? $svg;
+        $cleaned = preg_replace('/<foreignObject\b[^>]*>.*?<\/foreignObject>/is', '', $cleaned) ?? $cleaned;
+        $cleaned = preg_replace('/\son[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $cleaned) ?? $cleaned;
+        $cleaned = preg_replace('/javascript\s*:/i', '', $cleaned) ?? $cleaned;
+
+        if (! str_contains(strtolower($cleaned), '<svg')) {
+            throw new RuntimeException('The uploaded file is not a valid SVG document.');
+        }
+
+        return $cleaned;
+    }
+
+    /**
+     * @return array{0: ?int, 1: ?int}
+     */
+    private function extractSvgDimensions(string $svg): array
+    {
+        $width = preg_match('/\bwidth\s*=\s*["\'](\d+(?:\.\d+)?)/i', $svg, $wMatch) ? (int) round((float) $wMatch[1]) : null;
+        $height = preg_match('/\bheight\s*=\s*["\'](\d+(?:\.\d+)?)/i', $svg, $hMatch) ? (int) round((float) $hMatch[1]) : null;
+
+        return [$width ?: null, $height ?: null];
     }
 
     private function normalizeDirectory(string $directory): string
@@ -630,7 +801,7 @@ class WebpImageService
         $path = ltrim(str_replace('\\', '/', $path), '/');
 
         foreach (self::MANAGED_DIRECTORIES as $directory) {
-            $pattern = '#^'.preg_quote($directory, '#').'/[A-Za-z0-9][A-Za-z0-9._-]*\.webp$#i';
+            $pattern = '#^'.preg_quote($directory, '#').'/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:png|svg|webp|jpg|jpeg|gif)$#i';
 
             if (! preg_match($pattern, $path)) {
                 continue;

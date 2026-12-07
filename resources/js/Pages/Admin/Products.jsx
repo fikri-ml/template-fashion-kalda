@@ -9,6 +9,7 @@ import ProductImage from '../../Components/ProductImage';
 import AdminLayout from '../../Layouts/AdminLayout';
 import { formatIdr } from '../../utils/formatIdr';
 import { labelize, titleCase } from '../../utils/formatText';
+import { processUploadedImage } from '../../utils/imageProcessor';
 
 const emptyProduct = () => ({
     id: null,
@@ -54,6 +55,9 @@ export default function Products({ products = [], filters = {} }) {
     const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
     const [primaryPreview, setPrimaryPreview] = useState(null);
     const [galleryPreviews, setGalleryPreviews] = useState([]);
+    const [removeBgEnabled, setRemoveBgEnabled] = useState(true);
+    const [convertSvgEnabled, setConvertSvgEnabled] = useState(false);
+    const [imageProcessing, setImageProcessing] = useState({ active: false, label: '', progress: 0, error: '' });
     const primaryFileInputRef = useRef(null);
     const galleryFileInputRef = useRef(null);
     const { data, setData, post, processing, errors, reset, clearErrors, transform } = useForm(emptyProduct());
@@ -183,16 +187,113 @@ export default function Products({ products = [], filters = {} }) {
         );
     };
 
-    const handlePrimaryFileChange = (e) => {
-        setData('primary_image_file', e.target.files?.[0] ?? null);
+    const handlePrimaryFileChange = async (e) => {
+        const rawFile = e.target.files?.[0] ?? null;
+        if (!rawFile) {
+            setData('primary_image_file', null);
+            return;
+        }
+
+        if (!removeBgEnabled && !convertSvgEnabled) {
+            setImageProcessing({ active: false, label: '', progress: 0, error: '' });
+            setData('primary_image_file', rawFile);
+            return;
+        }
+
+        setImageProcessing({ active: true, label: 'Memproses gambar…', progress: 5, error: '' });
+        try {
+            const processed = await processUploadedImage(rawFile, {
+                removeBackground: removeBgEnabled,
+                convertToSvg: convertSvgEnabled,
+                onProgress: (status) => {
+                    setImageProcessing({
+                        active: true,
+                        label: status.label,
+                        progress: status.progress,
+                        error: '',
+                    });
+                },
+            });
+            setData('primary_image_file', processed);
+            setImageProcessing({ active: false, label: `Siap: ${processed.name}`, progress: 100, error: '' });
+        } catch (err) {
+            if (primaryFileInputRef.current) {
+                primaryFileInputRef.current.value = '';
+            }
+            setData('primary_image_file', null);
+            setImageProcessing({
+                active: false,
+                label: '',
+                progress: 0,
+                error:
+                    (err?.message ? `${err.message} ` : '') +
+                    'Gagal menghapus background di browser. Silakan coba lagi atau nonaktifkan "Hapus Background" jika ingin mengunggah file asli.',
+            });
+        }
     };
 
-    const handleGalleryFilesChange = (e) => {
-        setData('gallery_image_files', Array.from(e.target.files ?? []));
+    const handleGalleryFilesChange = async (e) => {
+        const rawFiles = Array.from(e.target.files ?? []);
+        if (rawFiles.length === 0) {
+            setData('gallery_image_files', []);
+            return;
+        }
+
+        if (!removeBgEnabled && !convertSvgEnabled) {
+            setData('gallery_image_files', rawFiles);
+            return;
+        }
+
+        setImageProcessing({
+            active: true,
+            label: `Memproses ${rawFiles.length} gambar galeri…`,
+            progress: 10,
+            error: '',
+        });
+
+        try {
+            const processedFiles = [];
+            for (let i = 0; i < rawFiles.length; i++) {
+                const processed = await processUploadedImage(rawFiles[i], {
+                    removeBackground: removeBgEnabled,
+                    convertToSvg: convertSvgEnabled,
+                    onProgress: (status) => {
+                        setImageProcessing({
+                            active: true,
+                            label: `Galeri ${i + 1}/${rawFiles.length}: ${status.label}`,
+                            progress: status.progress,
+                            error: '',
+                        });
+                    },
+                });
+                processedFiles.push(processed);
+            }
+            setData('gallery_image_files', processedFiles);
+            setImageProcessing({
+                active: false,
+                label: `${processedFiles.length} gambar galeri siap`,
+                progress: 100,
+                error: '',
+            });
+        } catch (err) {
+            if (galleryFileInputRef.current) {
+                galleryFileInputRef.current.value = '';
+            }
+            setData('gallery_image_files', []);
+            setImageProcessing({
+                active: false,
+                label: '',
+                progress: 0,
+                error:
+                    (err?.message ? `${err.message} ` : '') +
+                    'Gagal menghapus background galeri di browser. Silakan coba lagi atau nonaktifkan "Hapus Background".',
+            });
+        }
     };
 
     const clearPrimaryFile = () => {
         setData('primary_image_file', null);
+        setImageProcessing({ active: false, label: '', progress: 0, error: '' });
 
         if (primaryFileInputRef.current) {
             primaryFileInputRef.current.value = '';
@@ -495,7 +596,16 @@ export default function Products({ products = [], filters = {} }) {
                                 Primary image
                             </label>
                             <div className="flex flex-col gap-3 sm:flex-row">
-                                <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-subtle">
+                                <div
+                                    className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line"
+                                    style={{
+                                        backgroundImage:
+                                            'linear-gradient(45deg, #EFEFED 25%, transparent 25%), linear-gradient(-45deg, #EFEFED 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #EFEFED 75%), linear-gradient(-45deg, transparent 75%, #EFEFED 75%)',
+                                        backgroundSize: '12px 12px',
+                                        backgroundPosition: '0 0, 0 6px, 6px -6px, -6px 0px',
+                                        backgroundColor: '#FFFFFF',
+                                    }}
+                                >
                                     {primaryPreview || data.primary_image ? (
                                         <ProductImage
                                             src={primaryPreview ?? data.primary_image}
@@ -528,6 +638,27 @@ export default function Products({ products = [], filters = {} }) {
                                     </div>
                                     {errors.primary_image && <p className="field-error">{errors.primary_image}</p>}
 
+                                    <div className="flex flex-wrap items-center gap-4 rounded-md border border-line bg-canvas px-3 py-2">
+                                        <label className="flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={removeBgEnabled}
+                                                onChange={(e) => setRemoveBgEnabled(e.target.checked)}
+                                                className="accent-ink"
+                                            />
+                                            Hapus Background (PNG Transparan)
+                                        </label>
+                                        <label className="flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={convertSvgEnabled}
+                                                onChange={(e) => setConvertSvgEnabled(e.target.checked)}
+                                                className="accent-ink"
+                                            />
+                                            Convert ke SVG
+                                        </label>
+                                    </div>
+
                                     <div>
                                         <label htmlFor="primary_image_file" className="field-label">
                                             Upload new image
@@ -536,14 +667,34 @@ export default function Products({ products = [], filters = {} }) {
                                             id="primary_image_file"
                                             ref={primaryFileInputRef}
                                             type="file"
-                                            accept="image/jpeg,image/png,image/webp,image/gif"
+                                            accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,.svg"
                                             onChange={handlePrimaryFileChange}
-                                            className="block w-full text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-[#2A2A2F]"
+                                            disabled={imageProcessing.active}
+                                            className="block w-full text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-[#2A2A2F] disabled:opacity-50"
                                         />
-                                        {data.primary_image_file && (
-                                            <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted">
-                                                <span className="truncate">
-                                                    {data.primary_image_file.name} · converted to WebP on save
+                                        {imageProcessing.active && (
+                                            <div className="mt-2 space-y-1">
+                                                <p className="text-xs font-medium text-ink">{imageProcessing.label}</p>
+                                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle">
+                                                    <div
+                                                        className="h-full bg-ink transition-all duration-200"
+                                                        style={{ width: `${imageProcessing.progress}%` }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        )}
+                                        {imageProcessing.error && (
+                                            <div
+                                                role="alert"
+                                                className="mt-2 rounded-md border border-terracotta/30 bg-terracotta-soft px-3 py-2 text-xs text-terracotta"
+                                            >
+                                                {imageProcessing.error}
+                                            </div>
+                                        )}
+                                        {!imageProcessing.active && data.primary_image_file && (
+                                            <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-olive">
+                                                <span className="truncate font-medium">
+                                                    Siap diunggah: {data.primary_image_file.name}
                                                 </span>
                                                 <button
                                                     type="button"
@@ -584,16 +735,16 @@ export default function Products({ products = [], filters = {} }) {
                                     ref={galleryFileInputRef}
                                     type="file"
                                     multiple
-                                    accept="image/jpeg,image/png,image/webp,image/gif"
+                                    accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,.svg"
                                     onChange={handleGalleryFilesChange}
-                                    className="block w-full text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-[#2A2A2F]"
+                                    disabled={imageProcessing.active}
+                                    className="block w-full text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-[#2A2A2F] disabled:opacity-50"
                                 />
                                 {data.gallery_image_files.length > 0 && (
                                     <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted">
                                         <span>
                                             {data.gallery_image_files.length} new image
-                                            {data.gallery_image_files.length === 1 ? '' : 's'} selected ·
-                                            converted to WebP on save
+                                            {data.gallery_image_files.length === 1 ? '' : 's'} selected
                                         </span>
                                         <button
                                             type="button"
@@ -742,7 +893,7 @@ export default function Products({ products = [], filters = {} }) {
                         <button type="button" onClick={closeCreateModal} disabled={processing} className="btn-secondary">
                             Cancel
                         </button>
-                        <button type="submit" disabled={processing} className="btn-primary">
+                        <button type="submit" disabled={processing || imageProcessing.active} className="btn-primary">
                             {processing
                                 ? 'Saving…'
                                 : editingId

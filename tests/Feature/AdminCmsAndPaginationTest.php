@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Banner;
 use App\Models\CmsPage;
 use App\Models\CmsSection;
+use App\Models\Look;
 use App\Models\MediaAsset;
 use App\Models\Product;
 use App\Models\User;
@@ -285,5 +286,53 @@ class AdminCmsAndPaginationTest extends TestCase
                 ['code' => 'va_bca', 'label' => 'BCA VA', 'is_active' => true],
             ],
         ])->assertSessionHasErrors('shipping_options');
+    }
+
+    public function test_admin_can_upload_sanitized_svg_and_transparent_png_cutouts(): void
+    {
+        $this->seed();
+
+        $admin = User::where('email', 'admin@kalda.id')->firstOrFail();
+        $this->actingAs($admin);
+
+        // 1. SVG upload with <script> stripped
+        $dirtySvg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><script>alert(1)</script><rect width="200" height="300" fill="#111"/></svg>';
+        $svgFile = UploadedFile::fake()->createWithContent('cutout.svg', $dirtySvg);
+
+        $svgResp = $this->postJson('/admin/media', [
+            'file' => $svgFile,
+            'folder' => 'looks',
+        ])->assertStatus(201);
+
+        $svgPath = $svgResp->json('asset.path');
+        $this->assertStringEndsWith('.svg', $svgPath);
+        $storedSvg = file_get_contents(public_path(ltrim($svgPath, '/')));
+        $this->assertStringNotContainsString('<script', $storedSvg);
+
+        // 2. Normal PNG and transparent PNG cutout are preserved as .png (not forced to .webp)
+        $normalPng = UploadedFile::fake()->image('regular-shot.png', 200, 200);
+        $normalPngResp = $this->postJson('/admin/media', [
+            'file' => $normalPng,
+            'folder' => 'products',
+        ])->assertStatus(201);
+        $this->assertStringEndsWith('.png', $normalPngResp->json('asset.path'));
+        $this->assertSame('image/png', $normalPngResp->json('asset.mime_type'));
+
+        $pngFile = UploadedFile::fake()->image('model-09-transparent.png', 240, 360);
+        $this->post('/admin/looks', [
+            'code' => '77',
+            'title' => 'Transparent Cutout Look',
+            'hero_image_file' => $pngFile,
+            'is_active' => true,
+        ])->assertRedirect();
+
+        $look = Look::where('code', '77')->firstOrFail();
+        $this->assertStringEndsWith('.png', $look->hero_image);
+        $this->assertFileExists(public_path(ltrim($look->hero_image, '/')));
+
+        // Cleanup uploaded test artifacts
+        $this->delete("/admin/looks/{$look->id}")->assertRedirect();
+        $this->delete('/admin/media/'.$svgResp->json('asset.id'))->assertRedirect();
+        $this->delete('/admin/media/'.$normalPngResp->json('asset.id'))->assertRedirect();
     }
 }

@@ -52,7 +52,7 @@ class AdminMediaController extends Controller
     public function store(Request $request): RedirectResponse|JsonResponse
     {
         $validated = $request->validate([
-            'file' => ['required', 'image', 'mimes:jpeg,jpg,png,webp,gif', 'max:5120'],
+            'file' => ['required', 'file', 'mimes:jpeg,jpg,png,webp,gif,svg', 'max:10240'],
             'folder' => ['required', 'string', Rule::in(['products', 'looks', 'banners', 'cms', 'general'])],
             'alt_text' => ['nullable', 'string', 'max:255'],
         ]);

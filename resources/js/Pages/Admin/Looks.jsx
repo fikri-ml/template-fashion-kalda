@@ -1,6 +1,6 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { FolderOpen, Images, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AdminFilterBar from '../../Components/AdminFilterBar';
 import AdminModal from '../../Components/AdminModal';
 import AdminPagination from '../../Components/AdminPagination';
@@ -8,6 +8,7 @@ import MediaPickerModal from '../../Components/MediaPickerModal';
 import ProductImage from '../../Components/ProductImage';
 import AdminLayout from '../../Layouts/AdminLayout';
 import { titleCase } from '../../utils/formatText';
+import { processUploadedImage } from '../../utils/imageProcessor';
 
 const emptyLook = (products) => {
     const firstProduct = products[0];
@@ -17,6 +18,7 @@ const emptyLook = (products) => {
         slug: '',
         subtitle: '',
         hero_image: '/images/kalda/looks/look-01.svg',
+        hero_image_file: null,
         is_active: true,
         sort_order: 0,
         items: firstProduct
@@ -39,13 +41,35 @@ export default function Looks({ looks = [], products = [], filters = {} }) {
     const [editingId, setEditingId] = useState(null);
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
     const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
-    const { data, setData, post, put, processing, errors, reset, clearErrors } = useForm(emptyLook(products));
+    const [heroPreview, setHeroPreview] = useState(null);
+    const [removeBgEnabled, setRemoveBgEnabled] = useState(true);
+    const [convertSvgEnabled, setConvertSvgEnabled] = useState(false);
+    const [imageProcessing, setImageProcessing] = useState({ active: false, label: '', progress: 0, error: '' });
+    const heroFileInputRef = useRef(null);
+    const { data, setData, post, processing, errors, reset, clearErrors, transform } = useForm(emptyLook(products));
+
+    useEffect(() => {
+        if (!data.hero_image_file) {
+            setHeroPreview(null);
+
+            return undefined;
+        }
+
+        const previewUrl = URL.createObjectURL(data.hero_image_file);
+        setHeroPreview(previewUrl);
+
+        return () => URL.revokeObjectURL(previewUrl);
+    }, [data.hero_image_file]);
 
     const startCreate = () => {
         setEditingId(null);
         clearErrors();
         reset();
         setData(emptyLook(products));
+        setImageProcessing({ active: false, label: '', progress: 0, error: '' });
+        if (heroFileInputRef.current) {
+            heroFileInputRef.current.value = '';
+        }
     };
 
     const openCreateModal = () => {
@@ -68,6 +92,7 @@ export default function Looks({ looks = [], products = [], filters = {} }) {
             slug: look.slug,
             subtitle: look.subtitle ?? '',
             hero_image: look.hero_image,
+            hero_image_file: null,
             is_active: Boolean(look.is_active),
             sort_order: look.sort_order ?? 0,
             items: (look.items ?? []).map((item) => ({
@@ -81,10 +106,78 @@ export default function Looks({ looks = [], products = [], filters = {} }) {
         setIsCreateModalOpen(true);
     };
 
+    const handleHeroFileChange = async (e) => {
+        const rawFile = e.target.files?.[0] ?? null;
+        if (!rawFile) {
+            setData('hero_image_file', null);
+            return;
+        }
+
+        if (!removeBgEnabled && !convertSvgEnabled) {
+            setImageProcessing({ active: false, label: '', progress: 0, error: '' });
+            setData('hero_image_file', rawFile);
+            return;
+        }
+
+        setImageProcessing({ active: true, label: 'Memproses foto model…', progress: 5, error: '' });
+        try {
+            const processed = await processUploadedImage(rawFile, {
+                removeBackground: removeBgEnabled,
+                convertToSvg: convertSvgEnabled,
+                onProgress: (status) => {
+                    setImageProcessing({
+                        active: true,
+                        label: status.label,
+                        progress: status.progress,
+                        error: '',
+                    });
+                },
+            });
+            setData('hero_image_file', processed);
+            setImageProcessing({ active: false, label: `Siap: ${processed.name}`, progress: 100, error: '' });
+        } catch (err) {
+            if (heroFileInputRef.current) {
+                heroFileInputRef.current.value = '';
+            }
+            setData('hero_image_file', null);
+            setImageProcessing({
+                active: false,
+                label: '',
+                progress: 0,
+                error:
+                    (err?.message ? `${err.message} ` : '') +
+                    'Gagal menghapus background di browser. Silakan coba lagi atau nonaktifkan "Hapus Background" jika ingin mengunggah file asli.',
+            });
+        }
+    };
+
+    const clearHeroFile = () => {
+        setData('hero_image_file', null);
+        setImageProcessing({ active: false, label: '', progress: 0, error: '' });
+        if (heroFileInputRef.current) {
+            heroFileInputRef.current.value = '';
+        }
+    };
+
     const handleSubmit = (e) => {
         e.preventDefault();
+        if (imageProcessing.active) {
+            return;
+        }
 
-        const options = {
+        transform((current) => {
+            const payload = { ...current };
+            if (!payload.hero_image_file) {
+                delete payload.hero_image_file;
+            }
+            if (editingId) {
+                payload._method = 'put';
+            }
+            return payload;
+        });
+
+        post(editingId ? `/admin/looks/${editingId}` : '/admin/looks', {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 setIsCreateModalOpen(false);
@@ -93,13 +186,7 @@ export default function Looks({ looks = [], products = [], filters = {} }) {
             onError: () => {
                 document.getElementById('admin-modal')?.scrollTo({ top: 0, behavior: 'smooth' });
             },
-        };
-
-        if (editingId) {
-            put(`/admin/looks/${editingId}`, options);
-        } else {
-            post('/admin/looks', options);
-        }
+        });
     };
 
     const handleDelete = (look) => {
@@ -318,29 +405,123 @@ export default function Looks({ looks = [], products = [], filters = {} }) {
                                 />
                                 {errors.subtitle && <p className="field-error">{errors.subtitle}</p>}
                             </div>
-                            <div className="sm:col-span-2">
+                            <div className="sm:col-span-2 space-y-3">
                                 <label htmlFor="hero_image" className="field-label">
-                                    Hero image path
+                                    Hero image
                                 </label>
-                                <div className="flex flex-wrap gap-2">
-                                    <input
-                                        id="hero_image"
-                                        type="text"
-                                        value={data.hero_image}
-                                        onChange={(e) => setData('hero_image', e.target.value)}
-                                        className="field-input flex-1"
-                                        required
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={() => setMediaPickerOpen(true)}
-                                        className="btn-secondary shrink-0 px-3 py-2 text-xs"
+                                <div className="flex flex-col gap-3 sm:flex-row">
+                                    <div
+                                        className="flex h-36 w-24 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line"
+                                        style={{
+                                            backgroundImage:
+                                                'linear-gradient(45deg, #EFEFED 25%, transparent 25%), linear-gradient(-45deg, #EFEFED 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #EFEFED 75%), linear-gradient(-45deg, transparent 75%, #EFEFED 75%)',
+                                            backgroundSize: '12px 12px',
+                                            backgroundPosition: '0 0, 0 6px, 6px -6px, -6px 0px',
+                                            backgroundColor: '#FFFFFF',
+                                        }}
                                     >
-                                        <FolderOpen className="h-3.5 w-3.5" />
-                                        Media Library
-                                    </button>
+                                        {heroPreview || data.hero_image ? (
+                                            <ProductImage
+                                                src={heroPreview ?? data.hero_image}
+                                                alt="Look hero preview"
+                                                className="h-full w-full object-contain p-1"
+                                            />
+                                        ) : (
+                                            <span className="px-2 text-center text-xs text-muted">No image</span>
+                                        )}
+                                    </div>
+
+                                    <div className="min-w-0 flex-1 space-y-2.5">
+                                        <div className="flex flex-wrap gap-2">
+                                            <input
+                                                id="hero_image"
+                                                type="text"
+                                                value={data.hero_image}
+                                                onChange={(e) => setData('hero_image', e.target.value)}
+                                                className="field-input flex-1"
+                                                required={!data.hero_image_file}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => setMediaPickerOpen(true)}
+                                                className="btn-secondary shrink-0 px-3 py-2 text-xs"
+                                            >
+                                                <FolderOpen className="h-3.5 w-3.5" />
+                                                Media Library
+                                            </button>
+                                        </div>
+                                        {errors.hero_image && <p className="field-error">{errors.hero_image}</p>}
+
+                                        <div className="flex flex-wrap items-center gap-4 rounded-md border border-line bg-canvas px-3 py-2">
+                                            <label className="flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={removeBgEnabled}
+                                                    onChange={(e) => setRemoveBgEnabled(e.target.checked)}
+                                                    className="accent-ink"
+                                                />
+                                                Hapus Background (PNG Transparan)
+                                            </label>
+                                            <label className="flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={convertSvgEnabled}
+                                                    onChange={(e) => setConvertSvgEnabled(e.target.checked)}
+                                                    className="accent-ink"
+                                                />
+                                                Convert ke SVG
+                                            </label>
+                                        </div>
+
+                                        <div>
+                                            <input
+                                                id="hero_image_file"
+                                                ref={heroFileInputRef}
+                                                type="file"
+                                                accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,.svg"
+                                                onChange={handleHeroFileChange}
+                                                disabled={imageProcessing.active}
+                                                className="block w-full text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-[#2A2A2F] disabled:opacity-50"
+                                            />
+                                            {imageProcessing.active && (
+                                                <div className="mt-2 space-y-1">
+                                                    <p className="text-xs font-medium text-ink">{imageProcessing.label}</p>
+                                                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle">
+                                                        <div
+                                                            className="h-full bg-ink transition-all duration-200"
+                                                            style={{ width: `${imageProcessing.progress}%` }}
+                                                        />
+                                                    </div>
+                                                </div>
+                                            )}
+                                            {imageProcessing.error && (
+                                                <div
+                                                    role="alert"
+                                                    className="mt-2 rounded-md border border-terracotta/30 bg-terracotta-soft px-3 py-2 text-xs text-terracotta"
+                                                >
+                                                    {imageProcessing.error}
+                                                </div>
+                                            )}
+                                            {!imageProcessing.active && data.hero_image_file && (
+                                                <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-olive">
+                                                    <span className="truncate font-medium">
+                                                        Siap diunggah: {data.hero_image_file.name}
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={clearHeroFile}
+                                                        className="shrink-0 font-medium text-ink underline decoration-line-strong underline-offset-4"
+                                                    >
+                                                        Clear
+                                                    </button>
+                                                </div>
+                                            )}
+                                            {errors.hero_image_file && (
+                                                <p className="field-error">{errors.hero_image_file}</p>
+                                            )}
+                                        </div>
+                                    </div>
                                 </div>
-                                {errors.hero_image && <p className="field-error">{errors.hero_image}</p>}
                             </div>
                             <div>
                                 <label htmlFor="sort_order" className="field-label">
@@ -532,7 +713,7 @@ export default function Looks({ looks = [], products = [], filters = {} }) {
                         <button type="button" onClick={closeCreateModal} disabled={processing} className="btn-secondary">
                             Cancel
                         </button>
-                        <button type="submit" disabled={processing} className="btn-primary">
+                        <button type="submit" disabled={processing || imageProcessing.active} className="btn-primary">
                             {processing ? 'Saving…' : editingId ? 'Save look' : 'Create look'}
                         </button>
                     </div>

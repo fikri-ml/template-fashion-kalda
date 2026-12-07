@@ -132,10 +132,10 @@ export default function MediaPickerModal({
 
                         <label className="btn-primary cursor-pointer py-1.5 px-3 text-xs">
                             <Upload className="h-3.5 w-3.5" />
-                            {uploading ? 'Uploading…' : 'Upload WebP'}
+                            {uploading ? 'Uploading…' : 'Upload Image'}
                             <input
                                 type="file"
-                                accept="image/jpeg,image/png,image/webp,image/gif"
+                                accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,.svg"
                                 className="hidden"
                                 disabled={uploading}
                                 onChange={handleUpload}

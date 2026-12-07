@@ -266,46 +266,46 @@ export default function LookbookSection({ looks = [] }) {
                                         delta === 0
                                             ? 50
                                             : delta === -1
-                                                ? 27.5
+                                                ? 24
                                                 : delta === 1
-                                                    ? 72.5
+                                                    ? 76
                                                     : delta === -2
-                                                        ? 7
+                                                        ? 10
                                                         : delta === 2
-                                                            ? 93
+                                                            ? 90
                                                             : 50;
                                     const y =
                                         delta === 0
                                             ? 0
                                             : absDelta === 1
-                                                ? -14
+                                                ? -8
                                                 : absDelta === 2
-                                                    ? -28
-                                                    : -36;
+                                                    ? -18
+                                                    : -28;
 
                                     const scale =
                                         delta === 0
-                                            ? 1.06
+                                            ? 1
                                             : absDelta === 1
-                                                ? 0.86
+                                                ? 0.82
                                                 : absDelta === 2
-                                                    ? 0.74
-                                                    : 0.5;
+                                                    ? 0.64
+                                                    : 0.45;
                                     const opacity =
                                         delta === 0
                                             ? 1
                                             : absDelta === 1
-                                                ? 0.92
+                                                ? 0.88
                                                 : absDelta === 2
-                                                    ? 0.82
+                                                    ? 0.45
                                                     : 0;
                                     const blurPx =
                                         delta === 0
                                             ? 0
                                             : absDelta === 1
-                                                ? 0.6
+                                                ? 0.5
                                                 : absDelta === 2
-                                                    ? 1.6
+                                                    ? 1.4
                                                     : 2.8;
                                     const zIndex =
                                         delta === 0
@@ -334,14 +334,14 @@ export default function LookbookSection({ looks = [] }) {
                                                     ? 'none'
                                                     : 'left 520ms cubic-bezier(0.22, 1, 0.36, 1), transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease, filter 420ms ease',
                                             }}
-                                            className="group absolute top-1/2 h-[460px] sm:h-[520px] lg:h-[590px] xl:h-[630px] aspect-[2/3] focus:outline-none"
+                                            className="group absolute top-1/2 h-[420px] sm:h-[480px] lg:h-[540px] xl:h-[580px] aspect-[2/3] border-0 bg-transparent p-0 mix-blend-multiply focus:outline-none"
                                         >
-                                            <div className="relative h-full w-full bg-transparent flex flex-col items-center justify-end">
+                                            <div className="relative flex h-full w-full flex-col items-center justify-end bg-transparent">
                                                 <img
                                                     src={look.hero_image}
                                                     alt={`Look ${look.code} ${look.title}`}
                                                     draggable={false}
-                                                    className="relative z-10 h-full w-full object-contain"
+                                                    className="relative z-10 h-full w-full object-contain mix-blend-multiply"
                                                 />
 
                                                 {isActive && (
@@ -420,7 +420,7 @@ export default function LookbookSection({ looks = [] }) {
                                     <img
                                         src={activeLook.hero_image}
                                         alt={`Look ${activeLook.code} ${activeLook.title}`}
-                                        className="relative z-10 h-full w-full object-contain"
+                                        className="relative z-10 h-full w-full object-contain mix-blend-multiply"
                                     />
 
                                     {items.map((lookItem) => {
@@ -554,7 +554,7 @@ export default function LookbookSection({ looks = [] }) {
                                                 key={`${product.id}-${chosenVariant?.id ?? 'default'}`}
                                                 src={product.primary_image}
                                                 alt={product.name}
-                                                className="lookbook-soft-in h-full w-full object-contain p-1 transition-transform duration-500 group-hover/thumb:scale-[1.05] motion-reduce:transform-none motion-reduce:transition-none"
+                                                className="lookbook-soft-in h-full w-full object-contain p-1 mix-blend-multiply transition-transform duration-500 group-hover/thumb:scale-[1.05] motion-reduce:transform-none motion-reduce:transition-none"
                                             />
                                         </div>
 

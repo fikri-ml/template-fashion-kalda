@@ -281,19 +281,19 @@ export default function StorefrontLayout({ children, homeSections = [] }) {
                 )}
 
                 <header className="sticky top-0 z-40 border-b border-[#E5E5E5] bg-[#F5F5F4]/95 backdrop-blur-sm">
-                    <div className="grid h-16 w-full grid-cols-[1fr_auto_1fr] items-center px-6 md:px-10">
+                    <div className="grid h-14 w-full grid-cols-[1fr_auto_1fr] items-center px-4 md:px-6">
                         {/* Kiri: KALDA */}
-                        <div className="flex justify-start">
+                        <div className="ml-3 flex items-center justify-start">
                             <Link
                                 href="/"
-                                className="font-[family-name:var(--font-display)] text-2xl md:text-3xl font-semibold tracking-[0.18em] uppercase text-[#111111]"
+                                className="font-[family-name:var(--font-display)] text-xl md:text-2xl font-semibold tracking-[0.18em] uppercase text-[#111111]"
                             >
                                 {brand.name || 'KALDA'}
                             </Link>
                         </div>
 
-                        {/* Tengah: Lookbook, Sneakers, About, FAQ */}
-                        <nav className="flex items-center justify-center gap-6 sm:gap-9 text-xs uppercase tracking-[0.16em] text-[#7A7873]">
+                        {/* Tengah: Lookbook & Sneakers */}
+                        <nav className="flex items-center justify-center gap-6 sm:gap-8 text-[11px] uppercase tracking-[0.15em] text-[#7A7873]">
                             <a
                                 href="/#lookbook"
                                 className="hover:text-[#111111] transition-colors"
@@ -306,46 +306,29 @@ export default function StorefrontLayout({ children, homeSections = [] }) {
                             >
                                 Sneakers
                             </a>
-                            <a
-                                href="/#about"
-                                className="hover:text-[#111111] transition-colors"
-                            >
-                                About
-                            </a>
-                            <a
-                                href="/#faq"
-                                className="hidden sm:inline-block hover:text-[#111111] transition-colors"
-                            >
-                                FAQ
-                            </a>
                         </nav>
 
-                        {/* Kanan: Bag & Login Pill Button */}
+                        {/* Kanan: Bag & Akun */}
                         <div className="flex items-center justify-end gap-4 sm:gap-5">
                             <button
                                 type="button"
                                 onClick={() => setIsBagOpen(true)}
-                                className="flex items-center gap-1.5 text-xs uppercase tracking-[0.16em] font-medium text-[#111111] hover:opacity-70 transition-opacity cursor-pointer"
+                                className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.15em] font-medium text-[#111111] hover:opacity-70 transition-opacity cursor-pointer"
                             >
                                 <span>Bag</span>
                                 <span className="text-[#7A7873]">({bagCount})</span>
                             </button>
 
                             {/* Tombol Login / Akun */}
-                            <div className="relative">
+                            <div className="relative flex items-center">
                                 {user ? (
                                     <button
                                         type="button"
                                         onClick={() => setIsAccountMenuOpen((prev) => !prev)}
                                         aria-label="Akun Pengguna"
-                                        className="flex items-center gap-2 rounded-full border border-[#D4D1C9] bg-[#EAE8E3] py-1 pl-1.5 pr-3 text-[#111111] hover:border-[#111111] transition-all cursor-pointer"
+                                        className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.15em] font-medium text-[#111111] hover:opacity-70 transition-opacity cursor-pointer"
                                     >
-                                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#111111] text-[10px] font-semibold tracking-wider text-[#F5F5F4]">
-                                            {userInitials}
-                                        </span>
-                                        <span className="hidden md:inline-block max-w-[90px] truncate text-[11px] font-medium tracking-wide">
-                                            {user.name.split(' ')[0]}
-                                        </span>
+                                        <span>Account</span>
                                         <svg
                                             xmlns="http://www.w3.org/2000/svg"
                                             viewBox="0 0 20 20"
@@ -372,7 +355,7 @@ export default function StorefrontLayout({ children, homeSections = [] }) {
                                             setIsLoginOpen(true);
                                         }}
                                         aria-label="Masuk ke Akun"
-                                        className="group flex items-center gap-2 rounded-full border border-[#D4D1C9] bg-[#EAE8E3]/80 px-3.5 py-1.5 text-[11px] font-medium uppercase tracking-[0.15em] text-[#111111] hover:border-[#111111] hover:bg-[#111111] hover:text-[#F5F5F4] transition-all cursor-pointer"
+                                        className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.15em] font-medium text-[#111111] hover:opacity-70 transition-opacity cursor-pointer"
                                     >
                                         <svg
                                             xmlns="http://www.w3.org/2000/svg"
@@ -382,7 +365,7 @@ export default function StorefrontLayout({ children, homeSections = [] }) {
                                             strokeWidth="1.75"
                                             strokeLinecap="round"
                                             strokeLinejoin="round"
-                                            className="h-3.5 w-3.5 transition-transform group-hover:scale-105"
+                                            className="h-3.5 w-3.5"
                                         >
                                             <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
                                             <circle cx="12" cy="7" r="4" />

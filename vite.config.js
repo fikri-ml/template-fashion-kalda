@@ -12,6 +12,10 @@ export default defineConfig({
         react(),
         tailwindcss(),
     ],
+    optimizeDeps: {
+        exclude: ['@imgly/background-removal'],
+    },
+    assetsInclude: ['**/*.wasm', '**/*.onnx'],
     server: {
         watch: {
             ignored: ['**/storage/framework/views/**'],

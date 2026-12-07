@@ -79,7 +79,7 @@ class AdminLookController extends Controller
             'subtitle' => ['nullable', 'string', 'max:255'],
             'hero_image' => ['required_without:hero_image_file', 'nullable', 'string', 'max:255'],
             'hero_media_id' => ['nullable', 'integer', 'exists:media_assets,id'],
-            'hero_image_file' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp,gif', 'max:5120'],
+            'hero_image_file' => ['nullable', 'file', 'mimes:jpeg,jpg,png,webp,gif,svg', 'max:10240'],
             'is_active' => ['boolean'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'items' => ['nullable', 'array'],

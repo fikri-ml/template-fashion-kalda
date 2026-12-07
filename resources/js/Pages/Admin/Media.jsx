@@ -1,9 +1,10 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { Image as ImageIcon, Trash2, Upload } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AdminFilterBar from '../../Components/AdminFilterBar';
 import AdminPagination from '../../Components/AdminPagination';
 import AdminLayout from '../../Layouts/AdminLayout';
+import { processUploadedImage } from '../../utils/imageProcessor';
 
 function formatBytes(bytes) {
     if (!bytes) return '0 B';
@@ -17,6 +18,12 @@ export default function Media({ media = [], filters = {}, folders = [] }) {
     const rows = Array.isArray(media) ? media : (media?.data ?? []);
     const [editingAltId, setEditingAltId] = useState(null);
     const [altDraft, setAltDraft] = useState('');
+    const [rawSelectedFile, setRawSelectedFile] = useState(null);
+    const [removeBgEnabled, setRemoveBgEnabled] = useState(false);
+    const [convertSvgEnabled, setConvertSvgEnabled] = useState(false);
+    const [imageProcessing, setImageProcessing] = useState({ active: false, label: '', progress: 0, error: '' });
+    const [previewUrl, setPreviewUrl] = useState(null);
+    const fileInputRef = useRef(null);
 
     const uploadForm = useForm({
         file: null,
@@ -24,15 +31,113 @@ export default function Media({ media = [], filters = {}, folders = [] }) {
         alt_text: '',
     });
 
+    useEffect(() => {
+        if (!uploadForm.data.file) {
+            setPreviewUrl(null);
+
+            return undefined;
+        }
+
+        const url = URL.createObjectURL(uploadForm.data.file);
+        setPreviewUrl(url);
+
+        return () => URL.revokeObjectURL(url);
+    }, [uploadForm.data.file]);
+
+    const runFileProcessing = async (file, nextRemoveBg, nextConvertSvg) => {
+        if (!file) {
+            uploadForm.setData('file', null);
+            setImageProcessing({ active: false, label: '', progress: 0, error: '' });
+            return;
+        }
+
+        if (!nextRemoveBg && !nextConvertSvg) {
+            uploadForm.setData('file', file);
+            setImageProcessing({ active: false, label: '', progress: 0, error: '' });
+            return;
+        }
+
+        setImageProcessing({ active: true, label: 'Memproses gambar…', progress: 5, error: '' });
+        try {
+            const processed = await processUploadedImage(file, {
+                removeBackground: nextRemoveBg,
+                convertToSvg: nextConvertSvg,
+                onProgress: (status) => {
+                    setImageProcessing({
+                        active: true,
+                        label: status.label,
+                        progress: status.progress,
+                        error: '',
+                    });
+                },
+            });
+            uploadForm.setData('file', processed);
+            setImageProcessing({ active: false, label: `Siap: ${processed.name}`, progress: 100, error: '' });
+        } catch (err) {
+            uploadForm.setData('file', null);
+            setImageProcessing({
+                active: false,
+                label: '',
+                progress: 0,
+                error:
+                    (err?.message ? `${err.message} ` : '') +
+                    'Gagal menghapus background di browser. Silakan coba lagi atau nonaktifkan opsi tersebut.',
+            });
+        }
+    };
+
+    const handleFileChange = (e) => {
+        const selected = e.target.files?.[0] ?? null;
+        setRawSelectedFile(selected);
+        runFileProcessing(selected, removeBgEnabled, convertSvgEnabled);
+    };
+
+    const handleFolderChange = (nextFolder) => {
+        uploadForm.setData('folder', nextFolder);
+        const shouldDefaultRemoveBg = nextFolder === 'looks' || nextFolder === 'products';
+        setRemoveBgEnabled(shouldDefaultRemoveBg);
+        if (rawSelectedFile) {
+            runFileProcessing(rawSelectedFile, shouldDefaultRemoveBg, convertSvgEnabled);
+        }
+    };
+
+    const handleRemoveBgToggle = (checked) => {
+        setRemoveBgEnabled(checked);
+        if (rawSelectedFile) {
+            runFileProcessing(rawSelectedFile, checked, convertSvgEnabled);
+        }
+    };
+
+    const handleConvertSvgToggle = (checked) => {
+        setConvertSvgEnabled(checked);
+        if (rawSelectedFile) {
+            runFileProcessing(rawSelectedFile, removeBgEnabled, checked);
+        }
+    };
+
+    const clearSelectedFile = () => {
+        setRawSelectedFile(null);
+        uploadForm.setData('file', null);
+        setImageProcessing({ active: false, label: '', progress: 0, error: '' });
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
+    };
+
     const handleUpload = (e) => {
         e.preventDefault();
-        if (!uploadForm.data.file) return;
+        if (!uploadForm.data.file || imageProcessing.active) return;
 
         uploadForm.post('/admin/media', {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 uploadForm.reset();
+                setRawSelectedFile(null);
+                setImageProcessing({ active: false, label: '', progress: 0, error: '' });
+                if (fileInputRef.current) {
+                    fileInputRef.current.value = '';
+                }
             },
         });
     };
@@ -66,19 +171,21 @@ export default function Media({ media = [], filters = {}, folders = [] }) {
                 </div>
             )}
 
-            <form onSubmit={handleUpload} className="surface-card mb-6 p-5">
+            <form onSubmit={handleUpload} className="surface-card mb-6 p-5 space-y-4">
                 <div className="flex flex-wrap items-end gap-3">
                     <div className="min-w-[220px] flex-1">
                         <label htmlFor="media_file" className="field-label">
-                            Upload image (auto-converted to WebP)
+                            Upload image (PNG, SVG, JPG)
                         </label>
                         <input
                             id="media_file"
+                            ref={fileInputRef}
                             type="file"
-                            accept="image/jpeg,image/png,image/webp,image/gif"
-                            onChange={(e) => uploadForm.setData('file', e.target.files?.[0] ?? null)}
-                            className="block w-full text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 py-2 file:text-xs file:font-medium file:text-white"
-                            required
+                            accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,.svg"
+                            onChange={handleFileChange}
+                            disabled={imageProcessing.active}
+                            className="block w-full text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 py-2 file:text-xs file:font-medium file:text-white disabled:opacity-50"
+                            required={!uploadForm.data.file}
                         />
                         {uploadForm.errors.file && <p className="field-error">{uploadForm.errors.file}</p>}
                     </div>
@@ -90,7 +197,7 @@ export default function Media({ media = [], filters = {}, folders = [] }) {
                         <select
                             id="media_folder"
                             value={uploadForm.data.folder}
-                            onChange={(e) => uploadForm.setData('folder', e.target.value)}
+                            onChange={(e) => handleFolderChange(e.target.value)}
                             className="field-input"
                         >
                             {folders.map((folder) => (
@@ -117,13 +224,93 @@ export default function Media({ media = [], filters = {}, folders = [] }) {
 
                     <button
                         type="submit"
-                        disabled={uploadForm.processing || !uploadForm.data.file}
+                        disabled={uploadForm.processing || imageProcessing.active || !uploadForm.data.file}
                         className="btn-primary py-2.5 text-sm"
                     >
                         <Upload className="h-4 w-4" />
                         {uploadForm.processing ? 'Uploading…' : 'Upload'}
                     </button>
                 </div>
+
+                <div className="flex flex-wrap items-center gap-4 rounded-md border border-line bg-canvas px-3 py-2">
+                    <label className="flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={removeBgEnabled}
+                            onChange={(e) => handleRemoveBgToggle(e.target.checked)}
+                            disabled={imageProcessing.active}
+                            className="accent-ink"
+                        />
+                        Remove background (PNG transparent)
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={convertSvgEnabled}
+                            onChange={(e) => handleConvertSvgToggle(e.target.checked)}
+                            disabled={imageProcessing.active}
+                            className="accent-ink"
+                        />
+                        Convert to SVG
+                    </label>
+                </div>
+
+                {imageProcessing.active && (
+                    <div className="space-y-1">
+                        <p className="text-xs font-medium text-ink">{imageProcessing.label}</p>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle">
+                            <div
+                                className="h-full bg-ink transition-all duration-200"
+                                style={{ width: `${imageProcessing.progress}%` }}
+                            />
+                        </div>
+                    </div>
+                )}
+
+                {imageProcessing.error && (
+                    <div
+                        role="alert"
+                        className="rounded-md border border-terracotta/30 bg-terracotta-soft px-3 py-2 text-xs text-terracotta"
+                    >
+                        {imageProcessing.error}
+                    </div>
+                )}
+
+                {!imageProcessing.active && previewUrl && uploadForm.data.file && (
+                    <div className="flex items-center gap-3 rounded-md border border-line bg-canvas p-3">
+                        <div
+                            className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded border border-line"
+                            style={{
+                                backgroundImage:
+                                    'linear-gradient(45deg, #EFEFED 25%, transparent 25%), linear-gradient(-45deg, #EFEFED 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #EFEFED 75%), linear-gradient(-45deg, transparent 75%, #EFEFED 75%)',
+                                backgroundSize: '12px 12px',
+                                backgroundPosition: '0 0, 0 6px, 6px -6px, -6px 0px',
+                                backgroundColor: '#FFFFFF',
+                            }}
+                        >
+                            <img
+                                src={previewUrl}
+                                alt="Upload preview"
+                                className="h-full w-full object-contain p-1"
+                            />
+                        </div>
+                        <div className="min-w-0 flex-1 text-xs">
+                            <p className="truncate font-medium text-olive">
+                                Siap diunggah: {uploadForm.data.file.name}
+                            </p>
+                            <p className="mt-0.5 text-muted">
+                                {formatBytes(uploadForm.data.file.size)} · {uploadForm.data.file.type || 'image'}
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={clearSelectedFile}
+                            className="shrink-0 text-xs font-medium text-ink underline decoration-line-strong underline-offset-4"
+                        >
+                            Clear
+                        </button>
+                    </div>
+                )}
             </form>
 
             <AdminFilterBar
@@ -154,11 +341,11 @@ export default function Media({ media = [], filters = {}, folders = [] }) {
 
                         return (
                             <article key={asset.id} className="surface-card flex flex-col overflow-hidden">
-                                <div className="relative aspect-square bg-subtle">
+                                <div className="relative aspect-square bg-white">
                                     <img
                                         src={asset.path}
                                         alt={asset.alt_text || asset.filename}
-                                        className="h-full w-full object-cover"
+                                        className="h-full w-full object-contain p-2"
                                     />
                                     <span
                                         className={`badge absolute left-2 top-2 ${
