@@ -24,4 +24,19 @@ class UserRepository
             'role' => 'customer',
         ]);
     }
+
+    public function createVerifiedCustomer(string $name, string $email, string $passwordHash): User
+    {
+        $user = new User;
+        $user->forceFill([
+            'name' => $name,
+            'email' => $email,
+            'password' => $passwordHash,
+            'role' => 'customer',
+            'email_verified_at' => now(),
+        ]);
+        $user->save();
+
+        return $user;
+    }
 }

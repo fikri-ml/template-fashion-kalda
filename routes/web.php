@@ -19,6 +19,15 @@ Route::get('/', [StorefrontController::class, 'index'])->name('home');
 
 Route::post('/login', [AuthController::class, 'login'])->name('login.attempt');
 Route::post('/register', [AuthController::class, 'register'])->name('register.store');
+Route::post('/register/send-otp', [AuthController::class, 'sendRegisterOtp'])
+    ->middleware('throttle:5,1,register-send-otp')
+    ->name('register.otp.send');
+Route::post('/register/verify-otp', [AuthController::class, 'verifyRegisterOtp'])
+    ->middleware('throttle:10,1,register-verify-otp')
+    ->name('register.otp.verify');
+Route::post('/register/resend-otp', [AuthController::class, 'resendRegisterOtp'])
+    ->middleware('throttle:5,1,register-resend-otp')
+    ->name('register.otp.resend');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 Route::prefix('bag')->name('bag.')->group(function (): void {

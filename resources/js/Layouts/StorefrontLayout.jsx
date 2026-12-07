@@ -62,6 +62,11 @@ export default function StorefrontLayout({ children, homeSections = [] }) {
     const [isBagOpen, setIsBagOpen] = useState(false);
     const [isLoginOpen, setIsLoginOpen] = useState(false);
     const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
+    const [registerStep, setRegisterStep] = useState('form'); // 'form' | 'otp'
+    const [otpCountdown, setOtpCountdown] = useState(300);
+    const [otpNotice, setOtpNotice] = useState('');
+    const [otpError, setOtpError] = useState('');
+    const [resendingOtp, setResendingOtp] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
     const [openFaqIndex, setOpenFaqIndex] = useState(0);
@@ -96,8 +101,23 @@ export default function StorefrontLayout({ children, homeSections = [] }) {
         remember: false,
     });
 
+    const otpForm = useForm({
+        email: '',
+        code: '',
+    });
+
+    const formatCountdown = (seconds) => {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    };
+
     const handleRoleChange = (selectedRole) => {
         clearErrors();
+        otpForm.clearErrors();
+        setRegisterStep('form');
+        setOtpNotice('');
+        setOtpError('');
         setData('role', selectedRole);
         if (selectedRole === 'admin') {
             setAuthMode('login');
@@ -106,22 +126,91 @@ export default function StorefrontLayout({ children, homeSections = [] }) {
 
     const handleAuthModeSwitch = (mode) => {
         clearErrors();
+        otpForm.clearErrors();
+        setRegisterStep('form');
+        setOtpNotice('');
+        setOtpError('');
         setAuthMode(mode);
     };
 
     const handleAuthSubmit = (e) => {
         e.preventDefault();
-        const endpoint = data.role === 'customer' && authMode === 'register' ? '/register' : '/login';
 
-        post(endpoint, {
+        if (data.role === 'customer' && authMode === 'register') {
+            post('/register/send-otp', {
+                preserveScroll: true,
+                onSuccess: () => {
+                    otpForm.clearErrors();
+                    otpForm.setData({ email: data.email, code: '' });
+                    setRegisterStep('otp');
+                    setOtpCountdown(300);
+                    setOtpError('');
+                    setOtpNotice(`Kode OTP 6 digit telah dikirim ke ${data.email}.`);
+                },
+            });
+
+            return;
+        }
+
+        post('/login', {
             preserveScroll: true,
             onSuccess: () => {
                 reset('password', 'password_confirmation');
                 setAuthMode('login');
+                setRegisterStep('form');
                 setShowPassword(false);
                 setIsLoginOpen(false);
             },
         });
+    };
+
+    const handleOtpVerifySubmit = (e) => {
+        e.preventDefault();
+        setOtpError('');
+        otpForm.post('/register/verify-otp', {
+            preserveScroll: true,
+            onSuccess: () => {
+                reset('name', 'email', 'password', 'password_confirmation');
+                otpForm.reset();
+                setAuthMode('login');
+                setRegisterStep('form');
+                setOtpNotice('');
+                setOtpError('');
+                setShowPassword(false);
+                setIsLoginOpen(false);
+            },
+        });
+    };
+
+    const handleOtpResend = () => {
+        if (!otpForm.data.email || resendingOtp) {
+            return;
+        }
+
+        setResendingOtp(true);
+        otpForm.clearErrors();
+        setOtpNotice('');
+        setOtpError('');
+
+        router.post(
+            '/register/resend-otp',
+            { email: otpForm.data.email },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setOtpCountdown(300);
+                    setOtpNotice(`Kode OTP baru telah dikirim ke ${otpForm.data.email}.`);
+                },
+                onError: (err) => {
+                    if (err?.email) {
+                        setOtpError(err.email);
+                    } else {
+                        setOtpError('Gagal mengirim ulang kode OTP. Silakan coba lagi.');
+                    }
+                },
+                onFinish: () => setResendingOtp(false),
+            },
+        );
     };
 
     const handleLogout = () => {
@@ -152,6 +241,18 @@ export default function StorefrontLayout({ children, homeSections = [] }) {
         : '';
 
     const isRegisteringUser = data.role === 'customer' && authMode === 'register';
+
+    useEffect(() => {
+        if (!isLoginOpen || !isRegisteringUser || registerStep !== 'otp' || otpCountdown <= 0) {
+            return undefined;
+        }
+
+        const timer = window.setInterval(() => {
+            setOtpCountdown((prev) => (prev > 0 ? prev - 1 : 0));
+        }, 1000);
+
+        return () => window.clearInterval(timer);
+    }, [isLoginOpen, isRegisteringUser, registerStep, otpCountdown]);
 
     return (
         <BagDrawerContext.Provider
@@ -263,7 +364,10 @@ export default function StorefrontLayout({ children, homeSections = [] }) {
                                         type="button"
                                         onClick={() => {
                                             clearErrors();
+                                            otpForm.clearErrors();
                                             setAuthMode('login');
+                                            setRegisterStep('form');
+                                            setOtpNotice('');
                                             setShowPassword(false);
                                             setIsLoginOpen(true);
                                         }}
@@ -599,13 +703,19 @@ export default function StorefrontLayout({ children, homeSections = [] }) {
                                         {data.role === 'admin' ? 'Administrator Access' : 'Customer Access'}
                                     </span>
                                     <h2 className="font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-semibold uppercase tracking-[0.14em] text-[#111111]">
-                                        {isRegisteringUser ? 'Create Account' : 'Sign In'}
+                                        {isRegisteringUser
+                                            ? registerStep === 'otp'
+                                                ? 'Verifikasi OTP'
+                                                : 'Create Account'
+                                            : 'Sign In'}
                                     </h2>
                                     <p className="text-xs leading-relaxed text-[#7A7873]">
                                         {data.role === 'admin'
                                             ? 'Masuk menggunakan kredensial admin studio.'
                                             : isRegisteringUser
-                                              ? 'Lengkapi data di bawah untuk membuat akun baru.'
+                                              ? registerStep === 'otp'
+                                                  ? `Masukkan kode 6 digit yang dikirim ke ${otpForm.data.email}.`
+                                                  : 'Lengkapi data di bawah untuk menerima kode verifikasi OTP via email.'
                                               : 'Masukkan email dan kata sandi akun Anda.'}
                                     </p>
                                 </div>
@@ -636,6 +746,85 @@ export default function StorefrontLayout({ children, homeSections = [] }) {
                                     </button>
                                 </div>
 
+                                {isRegisteringUser && registerStep === 'otp' ? (
+                                    <form onSubmit={handleOtpVerifySubmit} className="space-y-4">
+                                        {otpNotice && (
+                                            <div className="rounded-xl border border-[#DCD9D2] bg-[#EAE8E3]/70 px-4 py-2.5 text-[11px] text-[#111111]">
+                                                {otpNotice}
+                                            </div>
+                                        )}
+
+                                        {otpError && (
+                                            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-[11px] text-red-700">
+                                                {otpError}
+                                            </div>
+                                        )}
+
+                                        <div>
+                                            <div className="mb-1.5 flex items-center justify-between">
+                                                <label className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#111111]">
+                                                    Kode OTP 6 Digit
+                                                </label>
+                                                <span className="text-[11px] font-medium text-[#7A7873]">
+                                                    {otpCountdown > 0
+                                                        ? `Berlaku ${formatCountdown(otpCountdown)}`
+                                                        : 'Kode kedaluwarsa'}
+                                                </span>
+                                            </div>
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                autoComplete="one-time-code"
+                                                maxLength={6}
+                                                required
+                                                value={otpForm.data.code}
+                                                onChange={(e) =>
+                                                    otpForm.setData('code', e.target.value.replace(/\D/g, '').slice(0, 6))
+                                                }
+                                                placeholder="000000"
+                                                className="w-full rounded-xl border border-[#D4D1C9] bg-[#FFFFFF] py-3.5 px-4 text-center font-mono text-lg font-semibold tracking-[0.35em] text-[#111111] placeholder:text-[#C4C1B9] focus:border-[#111111] focus:outline-none"
+                                            />
+                                            {(otpForm.errors.code || otpForm.errors.email) && (
+                                                <p className="mt-1.5 text-[11px] text-red-600">
+                                                    {otpForm.errors.code || otpForm.errors.email}
+                                                </p>
+                                            )}
+                                        </div>
+
+                                        <button
+                                            type="submit"
+                                            disabled={otpForm.processing || otpForm.data.code.length !== 6}
+                                            className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-[#111111] py-3.5 text-xs font-semibold uppercase tracking-[0.16em] text-[#F5F5F4] hover:opacity-85 transition-opacity cursor-pointer disabled:opacity-50"
+                                        >
+                                            <span>
+                                                {otpForm.processing ? 'Memverifikasi...' : 'VERIFIKASI & DAFTAR'}
+                                            </span>
+                                            {!otpForm.processing && <span>→</span>}
+                                        </button>
+
+                                        <div className="flex items-center justify-between pt-1 text-[11px]">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    otpForm.clearErrors();
+                                                    setOtpNotice('');
+                                                    setRegisterStep('form');
+                                                }}
+                                                className="text-[#7A7873] underline underline-offset-4 hover:text-[#111111] cursor-pointer"
+                                            >
+                                                ← Ubah data daftar
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={handleOtpResend}
+                                                disabled={resendingOtp}
+                                                className="font-semibold uppercase tracking-[0.12em] text-[#111111] underline underline-offset-4 hover:opacity-75 cursor-pointer disabled:opacity-50"
+                                            >
+                                                {resendingOtp ? 'Mengirim...' : 'KIRIM ULANG KODE'}
+                                            </button>
+                                        </div>
+                                    </form>
+                                ) : (
                                 <form onSubmit={handleAuthSubmit} className="space-y-4">
                                     {/* Input Nama (Hanya tampil saat Register User) */}
                                     {isRegisteringUser && (
@@ -843,12 +1032,13 @@ export default function StorefrontLayout({ children, homeSections = [] }) {
                                                 : data.role === 'admin'
                                                   ? 'Masuk sebagai Admin'
                                                   : isRegisteringUser
-                                                    ? 'Daftar Akun User'
+                                                    ? 'KIRIM KODE OTP'
                                                     : 'Masuk sebagai User'}
                                         </span>
                                         {!processing && <span>→</span>}
                                     </button>
                                 </form>
+                                )}
 
                                 {/* Link Toggle Login / Register (Hanya tampil saat role User) */}
                                 {data.role === 'customer' && (
