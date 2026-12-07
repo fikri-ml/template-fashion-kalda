@@ -1,13 +1,12 @@
-import { router } from '@inertiajs/react';
 import { ArrowLeft, ArrowRight, Plus, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { useBagDrawer } from '../Layouts/StorefrontLayout';
+import { useCart } from '../Contexts/CartContext';
 import { formatIdr } from '../utils/formatIdr';
 
 const PANEL_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 export default function LookbookSection({ looks = [] }) {
-    const { openBag } = useBagDrawer();
+    const { addItem, addLook } = useCart();
     const [activeIndex, setActiveIndex] = useState(0);
     const [viewMode, setViewMode] = useState('lineup'); // 'lineup' | 'single'
     const [highlightedProductId, setHighlightedProductId] = useState(null);
@@ -165,15 +164,9 @@ export default function LookbookSection({ looks = [] }) {
         }
 
         setSubmittingItemId(lookItem.id);
-        router.post(
-            '/bag/items',
-            { product_variant_id: variant.id, quantity: 1 },
-            {
-                preserveScroll: true,
-                onSuccess: () => openBag(),
-                onFinish: () => setSubmittingItemId(null),
-            },
-        );
+        addItem(variant.id, 1, {
+            onFinish: () => setSubmittingItemId(null),
+        });
     };
 
     const handleAddOutfit = () => {
@@ -191,15 +184,9 @@ export default function LookbookSection({ looks = [] }) {
         });
 
         setSubmittingOutfit(true);
-        router.post(
-            `/bag/look/${activeLook.id}`,
-            { variants: variantMap },
-            {
-                preserveScroll: true,
-                onSuccess: () => openBag(),
-                onFinish: () => setSubmittingOutfit(false),
-            },
-        );
+        addLook(activeLook.id, variantMap, {
+            onFinish: () => setSubmittingOutfit(false),
+        });
     };
 
     return (

@@ -1,16 +1,17 @@
-import { router } from '@inertiajs/react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { useBagDrawer } from '../Layouts/StorefrontLayout';
+import { useEffect, useRef, useState } from 'react';
+import { useCart } from '../Contexts/CartContext';
 import { formatIdr } from '../utils/formatIdr';
 
 export default function SneakerShowcaseSection({ sneakers = [] }) {
-    const { openBag } = useBagDrawer();
+    const { addItem } = useCart();
     const [activeIndex, setActiveIndex] = useState(0);
     const [viewMode, setViewMode] = useState('runway'); // 'runway' | 'detail'
     const [activeImageIndex, setActiveImageIndex] = useState(0);
     const [selectedVariantByProduct, setSelectedVariantByProduct] = useState({});
     const [submitting, setSubmitting] = useState(false);
+    const [sizePromptActive, setSizePromptActive] = useState(false);
+    const sizePromptTimerRef = useRef(null);
     const dragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, hasDragged: false });
     const suppressClickRef = useRef(false);
     const [dragDelta, setDragDelta] = useState(0);
@@ -126,10 +127,22 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
         }
     };
 
+    useEffect(() => {
+        return () => {
+            if (sizePromptTimerRef.current) {
+                clearTimeout(sizePromptTimerRef.current);
+            }
+        };
+    }, []);
+
     const handleSelectSize = (variant) => {
         if (!variant.is_available || variant.stock <= 0) {
             return;
         }
+        if (sizePromptTimerRef.current) {
+            clearTimeout(sizePromptTimerRef.current);
+        }
+        setSizePromptActive(false);
         setSelectedVariantByProduct((prev) => ({
             ...prev,
             [activeSneaker.id]: variant.id,
@@ -138,19 +151,20 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
 
     const handleAddToBag = () => {
         if (!selectedVariant || selectedVariant.stock <= 0 || !selectedVariant.is_available) {
+            setSizePromptActive(true);
+            if (sizePromptTimerRef.current) {
+                clearTimeout(sizePromptTimerRef.current);
+            }
+            sizePromptTimerRef.current = setTimeout(() => {
+                setSizePromptActive(false);
+            }, 2000);
             return;
         }
 
         setSubmitting(true);
-        router.post(
-            '/bag/items',
-            { product_variant_id: selectedVariant.id, quantity: 1 },
-            {
-                preserveScroll: true,
-                onSuccess: () => openBag(),
-                onFinish: () => setSubmitting(false),
-            },
-        );
+        addItem(selectedVariant.id, 1, {
+            onFinish: () => setSubmitting(false),
+        });
     };
 
     return (
@@ -415,13 +429,21 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                         <span className="text-[10px] uppercase tracking-[0.16em] text-[#7A7873]">
                                             Size (EU)
                                         </span>
-                                        {selectedVariant && (
+                                        {selectedVariant ? (
                                             <span className="text-[10px] text-[#7A7873]">
                                                 {selectedVariant.stock} left
                                             </span>
-                                        )}
+                                        ) : sizePromptActive ? (
+                                            <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-[#111111]">
+                                                Select a size below
+                                            </span>
+                                        ) : null}
                                     </div>
-                                    <div className="grid grid-cols-4 border-t border-l border-[#DCDAD5] bg-[#FFFFFF]">
+                                    <div
+                                        className={`grid grid-cols-4 border-t border-l border-[#DCDAD5] bg-[#FFFFFF] transition-shadow ${
+                                            sizePromptActive ? 'ring-1 ring-[#111111]' : ''
+                                        }`}
+                                    >
                                         {variants.map((variant) => {
                                             const outOfStock = !variant.is_available || variant.stock <= 0;
                                             const isSelected = selectedVariantId === variant.id;
@@ -449,12 +471,12 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
 
                                 <button
                                     type="button"
-                                    disabled={!selectedVariant || submitting}
+                                    disabled={submitting}
                                     onClick={handleAddToBag}
-                                    className={`h-[73px] px-6 text-xs font-medium uppercase tracking-[0.12em] transition-colors ${
+                                    className={`h-[73px] px-6 text-xs font-medium uppercase tracking-[0.12em] transition-colors cursor-pointer ${
                                         selectedVariant
                                             ? 'bg-[#111111] text-[#FFFFFF] hover:bg-[#1C1C1C]'
-                                            : 'border border-[#DCDAD5] bg-[#F5F5F4] text-[#7A7873] cursor-not-allowed'
+                                            : 'border border-[#DCDAD5] bg-[#F5F5F4] text-[#111111] hover:border-[#111111]'
                                     }`}
                                 >
                                     {submitting
@@ -554,14 +576,22 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                         <span className="text-xs font-medium uppercase tracking-[0.14em] text-[#111111]">
                                             Select size
                                         </span>
-                                        {selectedVariant && (
+                                        {selectedVariant ? (
                                             <span className="text-[11px] text-[#7A7873]">
                                                 {selectedVariant.stock} in stock
                                             </span>
-                                        )}
+                                        ) : sizePromptActive ? (
+                                            <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#111111]">
+                                                Select a size below
+                                            </span>
+                                        ) : null}
                                     </div>
 
-                                    <div className="grid grid-cols-4 gap-2">
+                                    <div
+                                        className={`grid grid-cols-4 gap-2 transition-shadow ${
+                                            sizePromptActive ? 'p-1 ring-1 ring-[#111111]' : ''
+                                        }`}
+                                    >
                                         {variants.map((variant) => {
                                             const outOfStock = !variant.is_available || variant.stock <= 0;
                                             const isSelected = selectedVariantId === variant.id;
@@ -591,12 +621,12 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                             <div className="mt-8">
                                 <button
                                     type="button"
-                                    disabled={!selectedVariant || submitting}
+                                    disabled={submitting}
                                     onClick={handleAddToBag}
-                                    className={`flex w-full items-center justify-center py-4 text-xs font-medium uppercase tracking-[0.14em] transition-colors ${
+                                    className={`flex w-full items-center justify-center py-4 text-xs font-medium uppercase tracking-[0.14em] transition-colors cursor-pointer ${
                                         selectedVariant
                                             ? 'bg-[#111111] text-[#FFFFFF] hover:bg-[#1C1C1C]'
-                                            : 'border border-[#DCDAD5] bg-[#F5F5F4] text-[#7A7873] cursor-not-allowed'
+                                            : 'border border-[#DCDAD5] bg-[#F5F5F4] text-[#111111] hover:border-[#111111]'
                                     }`}
                                 >
                                     {submitting

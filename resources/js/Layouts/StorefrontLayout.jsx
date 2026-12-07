@@ -1,14 +1,10 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { createContext, useContext, useState } from 'react';
-import BagDrawer from '../Components/BagDrawer';
-
-const BagDrawerContext = createContext({
-    openBag: () => {},
-    closeBag: () => {},
-});
+import { useEffect, useState } from 'react';
+import CartDrawer from '../Components/CartDrawer';
+import { CartProvider, useCart } from '../Contexts/CartContext';
 
 export function useBagDrawer() {
-    return useContext(BagDrawerContext);
+    return useCart();
 }
 
 const faqs = [
@@ -31,22 +27,105 @@ const faqs = [
 ];
 
 const WHATSAPP_NUMBER = '6283171715438';
+const ORDER_STORAGE_KEY = 'kalda_order_history';
+
+const formatIdr = (amount) =>
+    new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        maximumFractionDigits: 0,
+    }).format(amount ?? 0);
+
+const formatOrderDate = (dateString) => {
+    if (!dateString) return '-';
+    return new Date(dateString).toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    });
+};
 
 export default function StorefrontLayout({ children }) {
-    const { bag, auth } = usePage().props;
+    return (
+        <CartProvider>
+            <StorefrontLayoutContent>{children}</StorefrontLayoutContent>
+        </CartProvider>
+    );
+}
+
+function StorefrontLayoutContent({ children }) {
+    const pageProps = usePage().props;
+    const { auth } = pageProps;
     const { url } = usePage();
     const user = auth?.user ?? null;
+    const { count: bagCount, openCart } = useCart();
 
-    const [isBagOpen, setIsBagOpen] = useState(false);
     const [isLoginOpen, setIsLoginOpen] = useState(false);
+    const [isOrderHistoryOpen, setIsOrderHistoryOpen] = useState(false);
+    const [localOrders, setLocalOrders] = useState([]);
+    const [trackOrderInput, setTrackOrderInput] = useState('');
     const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
     const [showPassword, setShowPassword] = useState(false);
     const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
     const [openFaqIndex, setOpenFaqIndex] = useState(0);
     const [waMessage, setWaMessage] = useState('');
-    const bagCount = bag?.count ?? 0;
 
     const isHomePage = url === '/' || url.startsWith('/#');
+
+    // Sinkronisasi riwayat pesanan dari localStorage & halaman OrderSuccess
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+
+        let saved = [];
+        try {
+            const raw = window.localStorage.getItem(ORDER_STORAGE_KEY);
+            saved = raw ? JSON.parse(raw) : [];
+            if (!Array.isArray(saved)) saved = [];
+        } catch {
+            saved = [];
+        }
+
+        // Jika sedang membuka halaman /orders/{orderNumber}, otomatis simpan order ke riwayat
+        const currentOrder = pageProps?.order;
+        if (currentOrder && currentOrder.order_number) {
+            const existsIdx = saved.findIndex(
+                (o) => o.order_number === currentOrder.order_number
+            );
+            if (existsIdx >= 0) {
+                saved[existsIdx] = currentOrder;
+            } else {
+                saved = [currentOrder, ...saved];
+            }
+            try {
+                window.localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(saved));
+            } catch {
+                // Abaikan jika storage penuh
+            }
+        }
+
+        setLocalOrders(saved);
+    }, [url, pageProps?.order]);
+
+    // Gabungkan pesanan dari backend (jika ada) dan localStorage tanpa duplikat
+    const orders = (() => {
+        const serverOrders = Array.isArray(user?.orders) ? user.orders : [];
+        const map = new Map();
+        [...serverOrders, ...localOrders].forEach((ord) => {
+            if (ord?.order_number && !map.has(ord.order_number)) {
+                map.set(ord.order_number, ord);
+            }
+        });
+        return Array.from(map.values());
+    })();
+
+    const handleTrackOrderSubmit = (e) => {
+        e.preventDefault();
+        const code = trackOrderInput.trim().toUpperCase();
+        if (!code) return;
+        setTrackOrderInput('');
+        setIsOrderHistoryOpen(false);
+        router.visit(`/orders/${encodeURIComponent(code)}`);
+    };
 
     const { data, setData, post, processing, errors, reset, clearErrors } = useForm({
         role: 'customer',
@@ -105,23 +184,17 @@ export default function StorefrontLayout({ children }) {
 
     const userInitials = user?.name
         ? user.name
-              .split(' ')
-              .map((n) => n[0])
-              .slice(0, 2)
-              .join('')
-              .toUpperCase()
+            .split(' ')
+            .map((n) => n[0])
+            .slice(0, 2)
+            .join('')
+            .toUpperCase()
         : '';
 
     const isRegisteringUser = data.role === 'customer' && authMode === 'register';
 
     return (
-        <BagDrawerContext.Provider
-            value={{
-                openBag: () => setIsBagOpen(true),
-                closeBag: () => setIsBagOpen(false),
-            }}
-        >
-            <div className="min-h-screen bg-[#F5F5F4] text-[#111111] flex flex-col">
+        <div className="min-h-screen bg-[#F5F5F4] text-[#111111] flex flex-col">
                 <header className="sticky top-0 z-40 border-b border-[#E5E5E5] bg-[#F5F5F4]/95 backdrop-blur-sm">
                     <div className="grid h-16 w-full grid-cols-[1fr_auto_1fr] items-center px-6 md:px-10">
                         {/* Kiri: KALDA */}
@@ -166,7 +239,7 @@ export default function StorefrontLayout({ children }) {
                         <div className="flex items-center justify-end gap-4 sm:gap-5">
                             <button
                                 type="button"
-                                onClick={() => setIsBagOpen(true)}
+                                onClick={openCart}
                                 className="flex items-center gap-1.5 text-xs uppercase tracking-[0.16em] font-medium text-[#111111] hover:opacity-70 transition-opacity cursor-pointer"
                             >
                                 <span>Bag</span>
@@ -194,9 +267,8 @@ export default function StorefrontLayout({ children }) {
                                             fill="none"
                                             stroke="currentColor"
                                             strokeWidth="1.75"
-                                            className={`h-3.5 w-3.5 text-[#7A7873] transition-transform ${
-                                                isAccountMenuOpen ? 'rotate-180' : ''
-                                            }`}
+                                            className={`h-3.5 w-3.5 text-[#7A7873] transition-transform ${isAccountMenuOpen ? 'rotate-180' : ''
+                                                }`}
                                         >
                                             <path strokeLinecap="round" strokeLinejoin="round" d="M5 7.5L10 12.5L15 7.5" />
                                         </svg>
@@ -232,7 +304,7 @@ export default function StorefrontLayout({ children }) {
 
                                 {/* Dropdown jika sudah login */}
                                 {user && isAccountMenuOpen && (
-                                    <div className="absolute right-0 mt-3 w-60 rounded-2xl border border-[#DCD9D2] bg-[#F5F5F4] p-4 shadow-lg z-50">
+                                    <div className="absolute right-0 mt-3 w-64 rounded-2xl border border-[#DCD9D2] bg-[#F5F5F4] p-4 shadow-lg z-50">
                                         <div className="border-b border-[#E5E5E5] pb-3 mb-3 space-y-1">
                                             <div className="flex items-center justify-between gap-2">
                                                 <p className="text-xs font-semibold text-[#111111] truncate">
@@ -246,6 +318,20 @@ export default function StorefrontLayout({ children }) {
                                                 {user.email}
                                             </p>
                                         </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setIsAccountMenuOpen(false);
+                                                setIsOrderHistoryOpen(true);
+                                            }}
+                                            className="flex items-center justify-between w-full pb-2.5 mb-2.5 border-b border-[#E5E5E5] text-left text-[11px] font-medium uppercase tracking-[0.16em] text-[#111111] hover:opacity-70 transition-opacity cursor-pointer"
+                                        >
+                                            <span>Riwayat Pesanan</span>
+                                            <span className="rounded-full bg-[#EAE8E3] px-2 py-0.5 text-[10px] font-semibold text-[#111111]">
+                                                {orders.length}
+                                            </span>
+                                        </button>
 
                                         {user.role === 'admin' && (
                                             <Link
@@ -375,112 +461,280 @@ export default function StorefrontLayout({ children }) {
                     )}
                 </main>
 
-                {/* FOOTER CARD */}
-                <footer className="mx-auto w-full max-w-[1440px] px-4 pb-12 pt-16 md:px-12 md:pt-24">
-                    <div className="overflow-hidden rounded-[2rem] border border-[#DCD9D2] bg-[#EAE8E3] text-[#111111]">
-                        {/* Bagian Utama */}
-                        <div className="px-8 py-14 md:px-16 md:py-16">
-                            <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-12 items-start">
-                                {/* Kolom Kiri: Brand & Direct WhatsApp Submit */}
-                                <div className="lg:col-span-6 space-y-6">
-                                    <div>
-                                        <Link
-                                            href="/"
-                                            className="font-[family-name:var(--font-display)] text-3xl md:text-4xl font-bold tracking-[0.18em] uppercase text-[#111111]"
-                                        >
-                                            KALDA
-                                        </Link>
-                                        <p className="mt-2 text-sm text-[#6E6C67]">
-                                            Jakarta Studio Archive — Kurasi Alas Kaki Pilihan.
-                                        </p>
-                                    </div>
+                <footer className="mt-16 w-full rounded-none border-t border-black/15 bg-[#E8E6DF] text-[#111111] md:mt-24">
+                    <div className="mx-auto w-full max-w-[1440px] px-6 md:px-12">
+                        <div className="grid grid-cols-1 divide-y divide-black/10 lg:grid-cols-12 lg:divide-x lg:divide-y-0 lg:divide-black/10">
+                            <div className="flex flex-col justify-between gap-10 py-10 lg:col-span-6 lg:py-16 lg:pr-12">
+                                <div>
+                                    <Link
+                                        href="/"
+                                        className="inline-block font-[family-name:var(--font-display)] text-5xl font-bold uppercase leading-none tracking-[0.14em] text-[#111111] sm:text-6xl lg:text-7xl"
+                                    >
+                                        KALDA
+                                    </Link>
+                                    <p className="mt-3 text-xs uppercase tracking-[0.2em] text-black/55">
+                                        Jakarta Studio Archive — Kurasi Alas Kaki Pilihan.
+                                    </p>
+                                </div>
 
-                                    <div className="space-y-2 pt-2">
-                                        <p className="text-sm font-semibold text-[#111111]">
-                                            Tanya Langsung via WhatsApp
-                                        </p>
-                                        <p className="text-xs md:text-sm leading-relaxed text-[#6E6C67] max-w-md">
-                                            Tulis pertanyaan ukuran atau ketersediaan artikel, lalu klik submit untuk langsung terhubung ke WhatsApp studio.
-                                        </p>
-                                    </div>
+                                <div>
+                                    <h3 className="mb-3 text-[11px] font-medium uppercase tracking-[0.2em] text-black/50">
+                                        Tanya Langsung via WhatsApp
+                                    </h3>
+                                    <p className="max-w-md text-sm leading-relaxed text-black/90">
+                                        Tulis pertanyaan ukuran atau ketersediaan artikel, lalu klik submit untuk langsung terhubung ke WhatsApp studio.
+                                    </p>
 
-                                    {/* Input Pill + Tombol Submit WA */}
                                     <form
                                         onSubmit={handleWhatsAppSubmit}
-                                        className="flex max-w-lg items-center rounded-full border border-[#D4D1C9] bg-[#FFFFFF] p-2 pl-5 shadow-2xs"
+                                        className="mt-6 flex max-w-lg items-end gap-4 rounded-none border-b border-black/40 transition-colors duration-200 focus-within:border-black"
                                     >
                                         <input
                                             type="text"
                                             value={waMessage}
                                             onChange={(e) => setWaMessage(e.target.value)}
                                             placeholder="Tulis pesan untuk WhatsApp..."
-                                            className="w-full bg-transparent text-sm text-[#111111] placeholder:text-[#8C8982] focus:outline-none"
+                                            aria-label="Pesan WhatsApp untuk KALDA Studio"
+                                            className="w-full rounded-none bg-transparent px-0 py-3 text-sm text-[#111111] placeholder:text-black/40 focus:outline-none"
                                         />
                                         <button
                                             type="submit"
-                                            className="shrink-0 rounded-full bg-[#111111] px-7 py-3 text-xs font-semibold uppercase tracking-[0.15em] text-[#F5F5F4] hover:opacity-85 transition-opacity cursor-pointer"
+                                            className="flex shrink-0 cursor-pointer items-center gap-2 rounded-none py-3 text-xs font-medium uppercase tracking-widest text-[#111111] transition-opacity hover:opacity-60"
                                         >
-                                            Submit
+                                            <span>Submit</span>
+                                            <span aria-hidden="true" className="text-sm leading-none">
+                                                ↗
+                                            </span>
                                         </button>
                                     </form>
                                 </div>
+                            </div>
 
-                                {/* Kolom Kanan: Kontak & Studio */}
-                                <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-10 lg:pl-10 lg:pt-2">
-                                    {/* Kolom Kontak */}
-                                    <div id="contact" className="space-y-4">
-                                        <h3 className="text-xs font-semibold uppercase tracking-[0.18em] text-[#111111]">
-                                            Kontak
-                                        </h3>
-                                        <ul className="space-y-3 text-sm text-[#6E6C67]">
-                                            <li>
-                                                <a
-                                                    href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent('Halo KALDA Studio, saya ingin bertanya mengenai koleksi/pesanan.')}`}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="inline-flex items-center gap-1.5 font-medium text-[#111111] hover:underline"
-                                                >
-                                                    <span>WhatsApp: +62 831 7171 5438</span>
-                                                    <span>↗</span>
-                                                </a>
-                                            </li>
-                                            <li>
-                                                <a
-                                                    href="mailto:studio@kalda-archive.id"
-                                                    className="hover:text-[#111111] transition-colors"
-                                                >
-                                                    Email: studio@kalda-archive.id
-                                                </a>
-                                            </li>
-                                        </ul>
-                                    </div>
+                            <div id="contact" className="py-10 lg:col-span-3 lg:px-10 lg:py-16">
+                                <h3 className="mb-4 text-[11px] font-medium uppercase tracking-[0.2em] text-black/50">
+                                    Kontak
+                                </h3>
+                                <ul className="space-y-5 text-sm leading-relaxed text-black/90">
+                                    <li>
+                                        <span className="mb-1 block text-[10px] uppercase tracking-widest text-black/45">
+                                            WhatsApp
+                                        </span>
+                                        <a
+                                            href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent('Halo KALDA Studio, saya ingin bertanya mengenai koleksi/pesanan.')}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="relative inline-block pb-0.5 text-sm text-black/90 after:absolute after:bottom-0 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-black after:transition-transform after:duration-300 after:content-[''] hover:after:scale-x-100"
+                                        >
+                                            +62 831 7171 5438
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <span className="mb-1 block text-[10px] uppercase tracking-widest text-black/45">
+                                            Email
+                                        </span>
+                                        <a
+                                            href="mailto:studio@kalda-archive.id"
+                                            className="relative inline-block pb-0.5 text-sm text-black/90 after:absolute after:bottom-0 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-black after:transition-transform after:duration-300 after:content-[''] hover:after:scale-x-100"
+                                        >
+                                            studio@kalda-archive.id
+                                        </a>
+                                    </li>
+                                </ul>
+                            </div>
 
-                                    {/* Kolom Studio & Operasional */}
-                                    <div className="space-y-4">
-                                        <h3 className="text-xs font-semibold uppercase tracking-[0.18em] text-[#111111]">
-                                            Studio
-                                        </h3>
-                                        <ul className="space-y-3 text-sm text-[#6E6C67]">
-                                            <li>Jakarta Selatan, Indonesia</li>
-                                            <li>Senin – Sabtu, 10:00 – 19:00 WIB</li>
-                                            <li>Kunjungan Studio dengan Janji Temu</li>
-                                        </ul>
-                                    </div>
-                                </div>
+                            <div className="py-10 lg:col-span-3 lg:py-16 lg:pl-10">
+                                <h3 className="mb-4 text-[11px] font-medium uppercase tracking-[0.2em] text-black/50">
+                                    Studio
+                                </h3>
+                                <ul className="space-y-5 text-sm leading-relaxed text-black/90">
+                                    <li>
+                                        <span className="mb-1 block text-[10px] uppercase tracking-widest text-black/45">
+                                            Lokasi
+                                        </span>
+                                        <span>Jakarta Selatan, Indonesia</span>
+                                    </li>
+                                    <li>
+                                        <span className="mb-1 block text-[10px] uppercase tracking-widest text-black/45">
+                                            Operasional
+                                        </span>
+                                        <span>Senin – Sabtu, 10:00 – 19:00 WIB</span>
+                                    </li>
+                                    <li>
+                                        <span className="mb-1 block text-[10px] uppercase tracking-widest text-black/45">
+                                            Kunjungan
+                                        </span>
+                                        <span>Kunjungan Studio dengan Janji Temu</span>
+                                    </li>
+                                </ul>
                             </div>
                         </div>
+                    </div>
 
-                        {/* Baris Bawah Putih/Terang di Dalam Card */}
-                        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-t border-[#DCD9D2] bg-[#FFFFFF] px-8 py-5 md:px-16 text-xs text-[#7A7873]">
-                            <span>
+                    <div className="border-t border-black/15">
+                        <div className="mx-auto flex w-full max-w-[1440px] flex-col items-start justify-between gap-2 px-6 py-5 sm:flex-row sm:items-center md:px-12">
+                            <span className="text-xs text-black/55">
                                 © {new Date().getFullYear()} KALDA — Jakarta Studio Archive. All Rights Reserved.
                             </span>
-                            <span className="uppercase tracking-[0.16em] text-[11px] font-semibold text-[#111111]">
+                            <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-black/80">
                                 Jakarta • Indonesia
                             </span>
                         </div>
                     </div>
                 </footer>
+
+                {/* MODAL RIWAYAT PESANAN */}
+                {user && isOrderHistoryOpen && (
+                    <div
+                        className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/55 backdrop-blur-sm p-4 overflow-y-auto"
+                        onClick={() => setIsOrderHistoryOpen(false)}
+                    >
+                        <div
+                            className="relative my-auto w-full max-w-2xl overflow-hidden rounded-[2rem] border border-[#DCD9D2] bg-[#F5F5F4] text-[#111111] shadow-2xl"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            {/* Header Modal */}
+                            <div className="flex items-start justify-between border-b border-[#E5E5E5] px-7 py-6 sm:px-9">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#7A7873]">
+                                        Archive Transactions
+                                    </span>
+                                    <h2 className="font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-semibold uppercase tracking-[0.14em] text-[#111111]">
+                                        Riwayat Pesanan
+                                    </h2>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setIsOrderHistoryOpen(false)}
+                                    aria-label="Tutup riwayat pesanan"
+                                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#DCD9D2] bg-[#FFFFFF] text-[#7A7873] hover:border-[#111111] hover:text-[#111111] transition-colors cursor-pointer"
+                                >
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.75"
+                                        className="h-4 w-4"
+                                    >
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                    </svg>
+                                </button>
+                            </div>
+
+                            {/* Form Cari Nomor Pesanan */}
+                            <div className="border-b border-[#E5E5E5] bg-[#EAE8E3]/50 px-7 py-4 sm:px-9">
+                                <form onSubmit={handleTrackOrderSubmit} className="flex items-center gap-2.5">
+                                    <input
+                                        type="text"
+                                        value={trackOrderInput}
+                                        onChange={(e) => setTrackOrderInput(e.target.value)}
+                                        placeholder="Masukkan nomor pesanan (cth: KLD-20261207-XXXX)"
+                                        className="w-full rounded-xl border border-[#D4D1C9] bg-[#FFFFFF] px-4 py-2.5 text-xs text-[#111111] placeholder:text-[#8C8982] focus:border-[#111111] focus:outline-none"
+                                    />
+                                    <button
+                                        type="submit"
+                                        className="shrink-0 rounded-xl bg-[#111111] px-5 py-2.5 text-[11px] font-semibold uppercase tracking-[0.15em] text-[#F5F5F4] hover:opacity-85 transition-opacity cursor-pointer"
+                                    >
+                                        Lacak
+                                    </button>
+                                </form>
+                            </div>
+
+                            {/* Isi Daftar Pesanan */}
+                            <div className="max-h-[60vh] overflow-y-auto p-7 sm:p-9 space-y-4">
+                                {orders.length === 0 ? (
+                                    <div className="rounded-2xl border border-[#DCD9D2] bg-[#EAE8E3]/60 px-6 py-12 text-center space-y-3">
+                                        <p className="text-sm font-semibold uppercase tracking-[0.12em] text-[#111111]">
+                                            Belum Ada Riwayat Pesanan
+                                        </p>
+                                        <p className="text-xs text-[#7A7873] max-w-sm mx-auto leading-relaxed">
+                                            Transaksi yang Anda lakukan akan otomatis muncul di sini, atau masukkan nomor pesanan Anda pada kolom di atas.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    orders.map((order) => (
+                                        <div
+                                            key={order.order_number}
+                                            className="rounded-2xl border border-[#DCD9D2] bg-[#FFFFFF] p-5 sm:p-6 space-y-4"
+                                        >
+                                            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E5E5] pb-3.5">
+                                                <div className="space-y-1">
+                                                    <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#111111]">
+                                                        {order.order_number}
+                                                    </p>
+                                                    <p className="text-[11px] text-[#7A7873]">
+                                                        {formatOrderDate(order.created_at)}
+                                                    </p>
+                                                </div>
+
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="rounded-full border border-[#DCD9D2] bg-[#EAE8E3] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#111111]">
+                                                        {order.status}
+                                                    </span>
+                                                    <span
+                                                        className={`rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] ${
+                                                            order.payment_status === 'paid'
+                                                                ? 'bg-[#111111] text-[#F5F5F4]'
+                                                                : 'border border-[#DCD9D2] bg-[#F5F5F4] text-[#7A7873]'
+                                                        }`}
+                                                    >
+                                                        {order.payment_status}
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            {/* Rincian Item */}
+                                            {Array.isArray(order.items) && order.items.length > 0 && (
+                                                <ul className="space-y-2 text-xs">
+                                                    {order.items.map((item, i) => (
+                                                        <li
+                                                            key={item.id ?? i}
+                                                            className="flex items-center justify-between gap-4 text-[#111111]"
+                                                        >
+                                                            <div className="truncate">
+                                                                <span className="font-medium">
+                                                                    {item.product_name_snapshot}
+                                                                </span>
+                                                                <span className="text-[#7A7873]">
+                                                                    {' '}— Size {item.size_label_snapshot} × {item.quantity}
+                                                                </span>
+                                                            </div>
+                                                            <span className="shrink-0 font-medium text-[#7A7873]">
+                                                                {formatIdr(item.line_total_idr)}
+                                                            </span>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            )}
+
+                                            {/* Total & Link Detail */}
+                                            <div className="flex items-center justify-between border-t border-[#E5E5E5] pt-3.5">
+                                                <div>
+                                                    <span className="block text-[10px] uppercase tracking-[0.16em] text-[#7A7873]">
+                                                        Total Pembayaran
+                                                    </span>
+                                                    <span className="text-sm font-semibold text-[#111111]">
+                                                        {formatIdr(order.total_idr)}
+                                                    </span>
+                                                </div>
+
+                                                <Link
+                                                    href={`/orders/${order.order_number}`}
+                                                    onClick={() => setIsOrderHistoryOpen(false)}
+                                                    className="inline-flex items-center gap-1.5 rounded-full bg-[#111111] px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.15em] text-[#F5F5F4] hover:opacity-85 transition-opacity"
+                                                >
+                                                    <span>Detail</span>
+                                                    <span>↗</span>
+                                                </Link>
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 {/* MODAL POPUP LOGIN & REGISTER (EDITORIAL 2-COLUMN DESIGN) */}
                 {isLoginOpen && (
@@ -548,8 +802,8 @@ export default function StorefrontLayout({ children }) {
                                         {data.role === 'admin'
                                             ? 'Masuk menggunakan kredensial admin studio.'
                                             : isRegisteringUser
-                                              ? 'Lengkapi data di bawah untuk membuat akun baru.'
-                                              : 'Masukkan email dan kata sandi akun Anda.'}
+                                                ? 'Lengkapi data di bawah untuk membuat akun baru.'
+                                                : 'Masukkan email dan kata sandi akun Anda.'}
                                     </p>
                                 </div>
 
@@ -558,22 +812,20 @@ export default function StorefrontLayout({ children }) {
                                     <button
                                         type="button"
                                         onClick={() => handleRoleChange('customer')}
-                                        className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-[11px] font-semibold uppercase tracking-[0.15em] transition-all cursor-pointer ${
-                                            data.role === 'customer'
+                                        className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-[11px] font-semibold uppercase tracking-[0.15em] transition-all cursor-pointer ${data.role === 'customer'
                                                 ? 'bg-[#111111] text-[#F5F5F4] shadow-2xs'
                                                 : 'text-[#6E6C67] hover:text-[#111111]'
-                                        }`}
+                                            }`}
                                     >
                                         <span>User</span>
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => handleRoleChange('admin')}
-                                        className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-[11px] font-semibold uppercase tracking-[0.15em] transition-all cursor-pointer ${
-                                            data.role === 'admin'
+                                        className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-[11px] font-semibold uppercase tracking-[0.15em] transition-all cursor-pointer ${data.role === 'admin'
                                                 ? 'bg-[#111111] text-[#F5F5F4] shadow-2xs'
                                                 : 'text-[#6E6C67] hover:text-[#111111]'
-                                        }`}
+                                            }`}
                                     >
                                         <span>Admin</span>
                                     </button>
@@ -784,10 +1036,10 @@ export default function StorefrontLayout({ children }) {
                                             {processing
                                                 ? 'Memproses...'
                                                 : data.role === 'admin'
-                                                  ? 'Masuk sebagai Admin'
-                                                  : isRegisteringUser
-                                                    ? 'Daftar Akun User'
-                                                    : 'Masuk sebagai User'}
+                                                    ? 'Masuk sebagai Admin'
+                                                    : isRegisteringUser
+                                                        ? 'Daftar Akun User'
+                                                        : 'Masuk sebagai User'}
                                         </span>
                                         {!processing && <span>→</span>}
                                     </button>
@@ -826,8 +1078,7 @@ export default function StorefrontLayout({ children }) {
                     </div>
                 )}
 
-                <BagDrawer open={isBagOpen} onClose={() => setIsBagOpen(false)} />
+                <CartDrawer />
             </div>
-        </BagDrawerContext.Provider>
     );
 }
