@@ -6,7 +6,16 @@
 
 @theme {
     --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
-    --font-display: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --font-display: 'Barlow Condensed', ui-sans-serif, system-ui, sans-serif;
+
+    --color-studio-canvas: #F5F5F4;
+    --color-studio-surface: #EFEFED;
+    --color-studio-white: #FFFFFF;
+    --color-studio-border: #E5E5E5;
+    --color-studio-stone: #D6D4CF;
+    --color-studio-muted: #7A7873;
+    --color-studio-charcoal: #1C1C1C;
+    --color-studio-ink: #111111;
 
     --color-canvas: #FAF9F6;
     --color-surface: #FFFFFF;
@@ -26,21 +35,16 @@
 @layer base {
     html {
         scroll-behavior: smooth;
-        background-color: var(--color-canvas);
-        color: var(--color-ink);
+        background-color: #F5F5F4;
+        color: #111111;
         font-family: var(--font-sans);
     }
 
     body {
-        background-color: var(--color-canvas);
-        color: var(--color-ink);
+        background-color: #F5F5F4;
+        color: #111111;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
-    }
-
-    ::selection {
-        background-color: var(--color-ink);
-        color: var(--color-canvas);
     }
 }
 
@@ -90,39 +94,86 @@
 }
 
 .kalda-scrubber::-webkit-slider-runnable-track {
-    height: 2px;
-    border-radius: 9999px;
-    background: #D8D5CE;
+    height: 1px;
+    background: #DCDAD5;
 }
 
 .kalda-scrubber::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
-    width: 18px;
-    height: 18px;
-    border: 3px solid #FFFFFF;
+    width: 28px;
+    height: 10px;
     border-radius: 9999px;
-    background: #18181B;
-    box-shadow: 0 1px 4px rgb(24 24 27 / 0.18);
-    margin-top: -8px;
+    background: #111111;
+    margin-top: -4.5px;
     transition: transform 150ms ease;
 }
 
 .kalda-scrubber::-webkit-slider-thumb:hover {
-    transform: scale(1.12);
+    transform: scaleX(1.1);
 }
 
 .kalda-scrubber::-moz-range-track {
-    height: 2px;
-    border-radius: 9999px;
-    background: #D8D5CE;
+    height: 1px;
+    background: #DCDAD5;
 }
 
 .kalda-scrubber::-moz-range-thumb {
-    width: 14px;
-    height: 14px;
-    border: 3px solid #FFFFFF;
+    width: 28px;
+    height: 10px;
+    border: none;
     border-radius: 9999px;
-    background: #18181B;
-    box-shadow: 0 1px 4px rgb(24 24 27 / 0.18);
+    background: #111111;
+}
+
+@keyframes lookbook-panel-item-in {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes lookbook-price-in {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes lookbook-busy-pulse {
+    0%,
+    100% {
+        opacity: 0.45;
+    }
+    50% {
+        opacity: 1;
+    }
+}
+
+.lookbook-panel-item {
+    animation: lookbook-panel-item-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lookbook-soft-in {
+    animation: lookbook-price-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lookbook-busy-dot {
+    animation: lookbook-busy-pulse 900ms ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lookbook-panel-item,
+    .lookbook-soft-in,
+    .lookbook-busy-dot {
+        animation: none !important;
+    }
 }

@@ -1,23 +1,83 @@
-import { router } from '@inertiajs/react';
 import { ArrowLeft, ArrowRight, Plus, X } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
-import { useBagDrawer } from '../Layouts/StorefrontLayout';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCart } from '../Contexts/CartContext';
+import { useLanguage } from '../Contexts/LanguageContext';
 import { formatIdr } from '../utils/formatIdr';
+import ArchiveSpecModal from './ArchiveSpecModal';
+import StudioAssetImage from './StudioAssetImage';
 
 const PANEL_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
+const DEFAULT_HOTSPOT_COORDS = [
+    { x: 42, y: 27 }, // Outerwear
+    { x: 54, y: 36 }, // Tops
+    { x: 48, y: 60 }, // Denim / Bottoms
+    { x: 52, y: 88 }, // Footwear
+];
+
+function getHotspotCoords(lookItem, index) {
+    const rawX = Number(lookItem?.pin_x);
+    const rawY = Number(lookItem?.pin_y);
+    if (Number.isFinite(rawX) && Number.isFinite(rawY) && rawX > 0 && rawY > 0) {
+        return { x: rawX, y: rawY };
+    }
+
+    const meta = `${lookItem?.product?.category ?? ''} ${lookItem?.product?.eyebrow ?? ''} ${lookItem?.product?.name ?? ''}`.toLowerCase();
+    if (/(outer|jacket|coat|parka|blazer|vest)/.test(meta)) {
+        return DEFAULT_HOTSPOT_COORDS[0];
+    }
+    if (/(top|shirt|tee|knit|hoodie|sweater)/.test(meta)) {
+        return DEFAULT_HOTSPOT_COORDS[1];
+    }
+    if (/(denim|pant|trouser|jean|bottom|cargo)/.test(meta)) {
+        return DEFAULT_HOTSPOT_COORDS[2];
+    }
+    if (/(shoe|sneaker|footwear|runner|boot|loaf)/.test(meta)) {
+        return DEFAULT_HOTSPOT_COORDS[3];
+    }
+
+    return DEFAULT_HOTSPOT_COORDS[index % DEFAULT_HOTSPOT_COORDS.length];
+}
+
 export default function LookbookSection({ looks = [] }) {
-    const { openBag } = useBagDrawer();
+    const { addItem, addLook } = useCart();
+    const { t } = useLanguage();
     const [activeIndex, setActiveIndex] = useState(0);
     const [viewMode, setViewMode] = useState('lineup'); // 'lineup' | 'single'
     const [highlightedProductId, setHighlightedProductId] = useState(null);
     const [selectedVariants, setSelectedVariants] = useState({});
     const [submittingOutfit, setSubmittingOutfit] = useState(false);
     const [submittingItemId, setSubmittingItemId] = useState(null);
+    const [specModalOpen, setSpecModalOpen] = useState(false);
+    const [specModalIndex, setSpecModalIndex] = useState(0);
     const dragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, hasDragged: false });
     const suppressClickRef = useRef(false);
     const [dragOffsetPx, setDragOffsetPx] = useState(0);
     const [isDragging, setIsDragging] = useState(false);
+
+    useEffect(() => {
+        if (!looks.length) {
+            return undefined;
+        }
+
+        const handleSelectLook = (event) => {
+            const detail = event.detail ?? {};
+            let nextIdx = typeof detail.lookIndex === 'number' ? detail.lookIndex : -1;
+            if (detail.lookId != null) {
+                const byId = looks.findIndex((l) => l.id === detail.lookId);
+                if (byId >= 0) {
+                    nextIdx = byId;
+                }
+            }
+            if (nextIdx >= 0 && nextIdx < looks.length) {
+                setActiveIndex(nextIdx);
+                setHighlightedProductId(detail.productId ?? null);
+            }
+        };
+
+        window.addEventListener('kalda:select-look', handleSelectLook);
+        return () => window.removeEventListener('kalda:select-look', handleSelectLook);
+    }, [looks]);
 
     if (!looks.length) {
         return null;
@@ -26,7 +86,16 @@ export default function LookbookSection({ looks = [] }) {
     const totalLooks = looks.length;
     const activeLook = looks[activeIndex] ?? looks[0];
     const items = activeLook?.items ?? [];
+    const specProducts = useMemo(() => items.map((item) => item.product).filter(Boolean), [items]);
     const panelAnimationKey = `${activeLook?.id ?? 'look'}-${items.map((item) => item.id).join('-')}`;
+
+    const openSpecModal = (index = 0) => {
+        if (!specProducts.length) {
+            return;
+        }
+        setSpecModalIndex(Math.max(0, Math.min(index, specProducts.length - 1)));
+        setSpecModalOpen(true);
+    };
 
     const getChosenVariant = (lookItem) => {
         const product = lookItem.product;
@@ -165,15 +234,9 @@ export default function LookbookSection({ looks = [] }) {
         }
 
         setSubmittingItemId(lookItem.id);
-        router.post(
-            '/bag/items',
-            { product_variant_id: variant.id, quantity: 1 },
-            {
-                preserveScroll: true,
-                onSuccess: () => openBag(),
-                onFinish: () => setSubmittingItemId(null),
-            },
-        );
+        addItem(variant.id, 1, {
+            onFinish: () => setSubmittingItemId(null),
+        });
     };
 
     const handleAddOutfit = () => {
@@ -191,15 +254,9 @@ export default function LookbookSection({ looks = [] }) {
         });
 
         setSubmittingOutfit(true);
-        router.post(
-            `/bag/look/${activeLook.id}`,
-            { variants: variantMap },
-            {
-                preserveScroll: true,
-                onSuccess: () => openBag(),
-                onFinish: () => setSubmittingOutfit(false),
-            },
-        );
+        addLook(activeLook.id, variantMap, {
+            onFinish: () => setSubmittingOutfit(false),
+        });
     };
 
     return (
@@ -213,10 +270,10 @@ export default function LookbookSection({ looks = [] }) {
                             <div className="flex flex-wrap items-end justify-between gap-4 px-6 md:px-10">
                                 <div>
                                     <h1 className="font-[family-name:var(--font-display)] text-4xl md:text-5xl font-semibold tracking-tight text-[#111111]">
-                                        Try the Look.
+                                        {t.lookbook.title}.
                                     </h1>
                                     <p className="mt-1.5 text-xs text-[#7A7873]">
-                                        Six looks, styled head to toe. Tap a look to shop the pieces.
+                                        {t.lookbook.subtitle}
                                     </p>
                                 </div>
 
@@ -317,11 +374,22 @@ export default function LookbookSection({ looks = [] }) {
                                                     : 5;
 
                                     return (
-                                        <button
+                                        <div
                                             key={look.id}
-                                            type="button"
-                                            disabled={absDelta > 2}
-                                            onClick={() => handleSelectLookCard(index)}
+                                            role="button"
+                                            tabIndex={absDelta > 2 ? -1 : 0}
+                                            aria-disabled={absDelta > 2}
+                                            onClick={() => {
+                                                if (absDelta <= 2) {
+                                                    handleSelectLookCard(index);
+                                                }
+                                            }}
+                                            onKeyDown={(e) => {
+                                                if (absDelta <= 2 && (e.key === 'Enter' || e.key === ' ')) {
+                                                    e.preventDefault();
+                                                    handleSelectLookCard(index);
+                                                }
+                                            }}
                                             aria-label={`Look ${look.code} — ${look.title}`}
                                             style={{
                                                 left: `${leftPercent}%`,
@@ -334,23 +402,69 @@ export default function LookbookSection({ looks = [] }) {
                                                     ? 'none'
                                                     : 'left 520ms cubic-bezier(0.22, 1, 0.36, 1), transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease, filter 420ms ease',
                                             }}
-                                            className="group absolute top-1/2 h-[420px] sm:h-[480px] lg:h-[540px] xl:h-[580px] aspect-[2/3] border-0 bg-transparent p-0 mix-blend-multiply focus:outline-none"
+                                            className="group absolute top-1/2 h-[420px] sm:h-[480px] lg:h-[540px] xl:h-[580px] aspect-[2/3] cursor-pointer border-0 bg-transparent p-0 mix-blend-multiply focus:outline-none"
                                         >
-                                            <div className="relative flex h-full w-full flex-col items-center justify-end bg-transparent">
-                                                <img
+                                            <div className="relative h-full w-full bg-transparent flex flex-col items-center justify-end">
+                                                <StudioAssetImage
                                                     src={look.hero_image}
                                                     alt={`Look ${look.code} ${look.title}`}
                                                     draggable={false}
-                                                    className="relative z-10 h-full w-full object-contain mix-blend-multiply"
+                                                    className="relative z-10 h-full w-full"
                                                 />
 
-                                                {isActive && (
-                                                    <span className="absolute right-2 sm:right-3 top-[48%] z-20 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full border border-[#DCDAD5] bg-[#FFFFFF]/90 text-[10px] font-medium uppercase tracking-[0.14em] text-[#111111] transition-transform group-hover:scale-105">
-                                                        View
-                                                    </span>
-                                                )}
+                                                {isActive &&
+                                                    items.map((lookItem, itemIndex) => {
+                                                        const product = lookItem.product;
+                                                        if (!product) {
+                                                            return null;
+                                                        }
+                                                        const coords = getHotspotCoords(lookItem, itemIndex);
+                                                        const isHighlighted = highlightedProductId === product.id;
+                                                        const chosenVariant = getChosenVariant(lookItem);
+                                                        const price = chosenVariant?.price_override_idr ?? product.price_idr ?? 0;
+
+                                                        return (
+                                                            <div
+                                                                key={`lineup-hotspot-${lookItem.id}`}
+                                                                style={{ left: `${coords.x}%`, top: `${coords.y}%` }}
+                                                                className="absolute z-20 -translate-x-1/2 -translate-y-1/2"
+                                                                onMouseEnter={() => setHighlightedProductId(product.id)}
+                                                                onMouseLeave={() => setHighlightedProductId(null)}
+                                                            >
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        openSpecModal(itemIndex);
+                                                                    }}
+                                                                    aria-label={`Inspect ${product.name}`}
+                                                                    className="flex h-6 w-6 cursor-pointer items-center justify-center focus:outline-none"
+                                                                >
+                                                                    <span
+                                                                        className={`w-3 h-3 rounded-full bg-black ring-4 ring-white/80 transition-transform duration-200 ${
+                                                                            isHighlighted ? 'scale-125 ring-[#E8E6DF]' : 'hover:scale-110'
+                                                                        }`}
+                                                                    />
+                                                                </button>
+
+                                                                {isHighlighted && (
+                                                                    <div className="pointer-events-none absolute left-7 top-1/2 z-30 -translate-y-1/2 whitespace-nowrap rounded-none border border-black bg-[#F8F8F6] px-2.5 py-1.5 text-left">
+                                                                        <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-black/50">
+                                                                            {product.eyebrow}
+                                                                        </p>
+                                                                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#111111]">
+                                                                            {product.name}
+                                                                        </p>
+                                                                        <p className="font-mono text-[10px] text-[#111111]">
+                                                                            {formatIdr(price)}
+                                                                        </p>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })}
                                             </div>
-                                        </button>
+                                        </div>
                                     );
                                 })}
                             </div>
@@ -381,10 +495,10 @@ export default function LookbookSection({ looks = [] }) {
 
                                 <button
                                     type="button"
-                                    onClick={() => setViewMode('single')}
-                                    className="text-xs font-medium uppercase tracking-[0.12em] text-[#111111] hover:underline"
+                                    onClick={() => openSpecModal(0)}
+                                    className="cursor-pointer text-xs font-medium uppercase tracking-[0.12em] text-[#111111] hover:underline"
                                 >
-                                    Inspect Look {activeLook.code} →
+                                    {t.lookbook.inspectLook} {activeLook.code} →
                                 </button>
                             </div>
                         </>
@@ -417,13 +531,14 @@ export default function LookbookSection({ looks = [] }) {
                             {/* Single Look Interactive Hotspot Stage */}
                             <div className="relative my-4 flex flex-1 items-center justify-center px-6 md:px-10">
                                 <div className="relative aspect-[2/3] w-full max-w-[360px] bg-transparent">
-                                    <img
+                                    <StudioAssetImage
                                         src={activeLook.hero_image}
                                         alt={`Look ${activeLook.code} ${activeLook.title}`}
-                                        className="relative z-10 h-full w-full object-contain mix-blend-multiply"
+                                        className="relative z-10 h-full w-full"
                                     />
 
-                                    {items.map((lookItem) => {
+                                    {items.map((lookItem, itemIndex) => {
+                                        const coords = getHotspotCoords(lookItem, itemIndex);
                                         const isHighlighted = highlightedProductId === lookItem.product_id;
                                         const chosenVariant = getChosenVariant(lookItem);
                                         const price = chosenVariant?.price_override_idr ?? lookItem.product?.price_idr ?? 0;
@@ -432,36 +547,32 @@ export default function LookbookSection({ looks = [] }) {
                                             <div
                                                 key={lookItem.id}
                                                 style={{
-                                                    left: `${lookItem.pin_x}%`,
-                                                    top: `${lookItem.pin_y}%`,
+                                                    left: `${coords.x}%`,
+                                                    top: `${coords.y}%`,
                                                 }}
+                                                onMouseEnter={() => setHighlightedProductId(lookItem.product_id)}
+                                                onMouseLeave={() => setHighlightedProductId(null)}
                                                 className="absolute -translate-x-1/2 -translate-y-1/2 z-20"
                                             >
                                                 <button
                                                     type="button"
-                                                    onClick={() =>
-                                                        setHighlightedProductId(
-                                                            isHighlighted ? null : lookItem.product_id,
-                                                        )
-                                                    }
-                                                    aria-label={`Highlight ${lookItem.product?.name ?? 'piece'}`}
-                                                    className={`flex h-6 w-6 items-center justify-center rounded-full border transition-transform ${isHighlighted
-                                                            ? 'scale-125 border-[#111111] bg-[#111111]'
-                                                            : 'border-[#111111]/40 bg-[#FFFFFF]/90 hover:scale-110'
-                                                        }`}
+                                                    onClick={() => openSpecModal(itemIndex)}
+                                                    aria-label={`Inspect ${lookItem.product?.name ?? 'piece'}`}
+                                                    className="flex h-6 w-6 cursor-pointer items-center justify-center focus:outline-none"
                                                 >
                                                     <span
-                                                        className={`h-2 w-2 rounded-full ${isHighlighted ? 'bg-[#FFFFFF]' : 'bg-[#111111]'
-                                                            }`}
+                                                        className={`w-3 h-3 rounded-full bg-black ring-4 ring-white/80 transition-transform duration-200 ${
+                                                            isHighlighted ? 'scale-125 ring-[#E8E6DF]' : 'hover:scale-110'
+                                                        }`}
                                                     />
                                                 </button>
 
                                                 {isHighlighted && lookItem.product && (
-                                                    <div className="pointer-events-none absolute left-8 top-1/2 -translate-y-1/2 whitespace-nowrap border border-[#111111] bg-[#FFFFFF] px-2.5 py-1.5 text-left">
-                                                        <p className="text-[10px] font-medium uppercase tracking-wider text-[#111111]">
+                                                    <div className="pointer-events-none absolute left-7 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-none border border-black bg-[#F8F8F6] px-2.5 py-1.5 text-left">
+                                                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#111111]">
                                                             {lookItem.product.name}
                                                         </p>
-                                                        <p className="text-[10px] text-[#7A7873]">
+                                                        <p className="font-mono text-[10px] text-black/65">
                                                             {formatIdr(price)}
                                                         </p>
                                                     </div>
@@ -479,17 +590,17 @@ export default function LookbookSection({ looks = [] }) {
                                     onClick={() => goToLook(activeIndex - 1)}
                                     className="text-xs uppercase tracking-[0.12em] text-[#7A7873] hover:text-[#111111]"
                                 >
-                                    ← Prev
+                                    {t.lookbook.prev}
                                 </button>
                                 <p className="text-[10px] uppercase tracking-[0.2em] text-[#7A7873]">
-                                    TAP A DOT TO SHOP THE PIECE
+                                    {t.lookbook.tapDotHint}
                                 </p>
                                 <button
                                     type="button"
                                     onClick={() => goToLook(activeIndex + 1)}
                                     className="text-xs uppercase tracking-[0.12em] text-[#7A7873] hover:text-[#111111]"
                                 >
-                                    Next →
+                                    {t.lookbook.next}
                                 </button>
                             </div>
                         </>
@@ -500,9 +611,9 @@ export default function LookbookSection({ looks = [] }) {
                 <aside className="flex flex-col justify-between border-t lg:border-t-0 lg:border-l border-[#E5E5E5] bg-[#FFFFFF]">
                     <div>
                         <div className="flex items-center justify-between border-b border-[#E5E5E5] px-6 py-5">
-                            <h2 className="text-sm font-medium text-[#111111]">In this look</h2>
+                            <h2 className="text-sm font-medium text-[#111111]">{t.lookbook.inThisLook}</h2>
                             <span className="text-[10px] uppercase tracking-[0.16em] text-[#7A7873]">
-                                {items.length} PIECES
+                                {items.length} {t.lookbook.pieces}
                             </span>
                         </div>
 
@@ -531,8 +642,8 @@ export default function LookbookSection({ looks = [] }) {
                                         }}
                                         className={`lookbook-panel-item group relative flex gap-4 overflow-hidden px-6 py-4 transition-[background-color,transform] duration-300 motion-reduce:transform-none ${
                                             isHighlighted
-                                                ? 'translate-x-px bg-[#F5F5F4]'
-                                                : 'bg-[#FFFFFF] hover:translate-x-px hover:bg-[#F5F5F4]'
+                                                ? 'translate-x-px bg-[#E8E6DF]'
+                                                : 'bg-[#FFFFFF] hover:translate-x-px hover:bg-[#E8E6DF]'
                                         }`}
                                     >
                                         <span
@@ -550,11 +661,11 @@ export default function LookbookSection({ looks = [] }) {
                                                     : 'border-[#E5E5E5]'
                                             }`}
                                         >
-                                            <img
+                                            <StudioAssetImage
                                                 key={`${product.id}-${chosenVariant?.id ?? 'default'}`}
                                                 src={product.primary_image}
                                                 alt={product.name}
-                                                className="lookbook-soft-in h-full w-full object-contain p-1 mix-blend-multiply transition-transform duration-500 group-hover/thumb:scale-[1.05] motion-reduce:transform-none motion-reduce:transition-none"
+                                                className="lookbook-soft-in h-full w-full p-1 transition-transform duration-500 group-hover/thumb:scale-[1.05] motion-reduce:transform-none motion-reduce:transition-none"
                                             />
                                         </div>
 
@@ -630,10 +741,10 @@ export default function LookbookSection({ looks = [] }) {
                                                                     aria-hidden="true"
                                                                     className="lookbook-busy-dot inline-block h-1 w-1 rounded-full bg-current"
                                                                 />
-                                                                <span>Adding</span>
+                                                                <span>{t.lookbook.adding}</span>
                                                             </>
                                                         ) : (
-                                                            <span>Add</span>
+                                                            <span>{t.lookbook.add}</span>
                                                         )}
                                                     </span>
                                                 </button>
@@ -648,7 +759,7 @@ export default function LookbookSection({ looks = [] }) {
                     {/* Complete the Look Footer */}
                     <div className="border-t border-[#E5E5E5] px-6 py-5 bg-[#FFFFFF]">
                         <div className="flex items-center justify-between text-xs">
-                            <span className="text-[#7A7873]">Complete the look</span>
+                            <span className="text-[#7A7873]">{t.lookbook.completeLook}</span>
                             <span className="font-semibold text-[#111111]">
                                 {formatIdr(outfitTotalIdr)}
                             </span>
@@ -660,12 +771,19 @@ export default function LookbookSection({ looks = [] }) {
                             onClick={handleAddOutfit}
                             className="mt-3.5 flex w-full items-center justify-between bg-[#111111] px-5 py-3.5 text-xs font-medium uppercase tracking-[0.14em] text-[#FFFFFF] transition-colors hover:bg-[#1C1C1C] disabled:opacity-50"
                         >
-                            <span>{submittingOutfit ? 'Adding...' : 'Add outfit to bag'}</span>
+                            <span>{submittingOutfit ? t.lookbook.addingOutfit : t.lookbook.addOutfit}</span>
                             <span>→</span>
                         </button>
                     </div>
                 </aside>
             </div>
+            <ArchiveSpecModal
+                open={specModalOpen}
+                onClose={() => setSpecModalOpen(false)}
+                items={specProducts}
+                initialIndex={specModalIndex}
+                contextLabel={`LOOK ${activeLook.code} — ${t.specModal.lookContextSuffix}`}
+            />
         </section>
     );
 }

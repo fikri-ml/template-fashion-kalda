@@ -114,8 +114,8 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
                         Controls storefront identity, footer about copy, and section headings.
                     </p>
 
-                    <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div>
+                    <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
+                        <div className="min-w-0">
                             <label className="field-label">Brand name</label>
                             <input
                                 type="text"
@@ -126,7 +126,7 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
                             />
                             {errors['brand.name'] && <p className="field-error">{errors['brand.name']}</p>}
                         </div>
-                        <div>
+                        <div className="min-w-0">
                             <label className="field-label">Location label</label>
                             <input
                                 type="text"
@@ -135,7 +135,7 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
                                 className="field-input"
                             />
                         </div>
-                        <div className="sm:col-span-2">
+                        <div className="min-w-0 sm:col-span-2">
                             <label className="field-label">Tagline</label>
                             <input
                                 type="text"
@@ -144,16 +144,16 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
                                 className="field-input"
                             />
                         </div>
-                        <div className="sm:col-span-2">
+                        <div className="min-w-0 sm:col-span-2">
                             <label className="field-label">About body</label>
                             <textarea
                                 rows={3}
                                 value={data.brand.about_body}
                                 onChange={(e) => updateGroup('brand', 'about_body', e.target.value)}
-                                className="field-input"
+                                className="field-input resize-y"
                             />
                         </div>
-                        <div className="sm:col-span-2">
+                        <div className="min-w-0 sm:col-span-2">
                             <label className="field-label">Copyright text</label>
                             <input
                                 type="text"
@@ -167,8 +167,8 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
 
                 <section className="surface-card p-6">
                     <h2 className="text-base font-semibold text-ink">Contact &amp; SEO</h2>
-                    <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div>
+                    <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
+                        <div className="min-w-0">
                             <label className="field-label">WhatsApp number (62…)</label>
                             <input
                                 type="text"
@@ -181,7 +181,7 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
                                 <p className="field-error">{errors['contact.whatsapp_number']}</p>
                             )}
                         </div>
-                        <div>
+                        <div className="min-w-0">
                             <label className="field-label">WhatsApp display</label>
                             <input
                                 type="text"
@@ -190,7 +190,7 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
                                 className="field-input"
                             />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                             <label className="field-label">Studio email</label>
                             <input
                                 type="email"
@@ -201,7 +201,7 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
                             />
                             {errors['contact.email'] && <p className="field-error">{errors['contact.email']}</p>}
                         </div>
-                        <div>
+                        <div className="min-w-0">
                             <label className="field-label">Operating hours</label>
                             <input
                                 type="text"
@@ -210,7 +210,7 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
                                 className="field-input"
                             />
                         </div>
-                        <div>
+                        <div className="min-w-0 sm:col-span-2">
                             <label className="field-label">Default SEO meta title</label>
                             <input
                                 type="text"
@@ -219,13 +219,13 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
                                 className="field-input"
                             />
                         </div>
-                        <div>
+                        <div className="min-w-0 sm:col-span-2">
                             <label className="field-label">Default SEO meta description</label>
-                            <input
-                                type="text"
+                            <textarea
+                                rows={2}
                                 value={data.seo.meta_description}
                                 onChange={(e) => updateGroup('seo', 'meta_description', e.target.value)}
-                                className="field-input"
+                                className="field-input resize-y"
                             />
                         </div>
                     </div>

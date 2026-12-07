@@ -29,11 +29,25 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $request->user() ? [
+                'user' => fn () => $request->user() ? [
                     'id' => $request->user()->id,
                     'name' => $request->user()->name,
                     'email' => $request->user()->email,
                     'role' => $request->user()->role,
+                    'orders' => $request->user()
+                        ->orders()
+                        ->with('items:id,order_id,product_name_snapshot,size_label_snapshot,quantity,line_total_idr')
+                        ->latest('id')
+                        ->limit(10)
+                        ->get([
+                            'id',
+                            'user_id',
+                            'order_number',
+                            'status',
+                            'payment_status',
+                            'total_idr',
+                            'created_at',
+                        ]),
                 ] : null,
             ],
             'bag' => fn (): array => $this->bagService->getBag($request),
