@@ -1,9 +1,12 @@
 import { Link } from '@inertiajs/react';
 import { useEffect } from 'react';
 import { useCart } from '../Contexts/CartContext';
+import { useLanguage } from '../Contexts/LanguageContext';
 import { formatIdr } from '../utils/formatIdr';
+import StudioAssetImage from './StudioAssetImage';
 
 export default function CartDrawer() {
+    const { t } = useLanguage();
     const {
         items,
         count,
@@ -60,7 +63,7 @@ export default function CartDrawer() {
             >
                 <div className="flex items-center justify-between border-b border-black/15 bg-[#F8F8F6] px-6 py-5">
                     <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold uppercase tracking-[0.12em] text-[#111111]">
-                        YOUR BAG ({count})
+                        {t.cart.yourBag} ({count})
                     </h2>
                     <button
                         type="button"
@@ -68,7 +71,7 @@ export default function CartDrawer() {
                         aria-label="Close bag"
                         className="cursor-pointer rounded-none font-mono text-[11px] uppercase tracking-[0.18em] text-[#111111] transition-opacity hover:opacity-60"
                     >
-                        CLOSE [✕]
+                        {t.cart.close}
                     </button>
                 </div>
 
@@ -76,17 +79,17 @@ export default function CartDrawer() {
                     {items.length === 0 ? (
                         <div className="flex h-full flex-col items-center justify-center px-6 py-16 text-center">
                             <p className="font-mono text-xs uppercase tracking-[0.2em] text-black/60">
-                                YOUR BAG IS EMPTY
+                                {t.cart.emptyTitle}
                             </p>
                             <p className="mt-2 max-w-xs text-xs leading-relaxed text-black/55">
-                                Select an individual piece or add a complete editorial look to begin.
+                                {t.cart.emptyDesc}
                             </p>
                             <button
                                 type="button"
                                 onClick={closeCart}
                                 className="mt-6 cursor-pointer rounded-none border border-black/25 bg-[#E8E6DF] px-5 py-2.5 font-mono text-[11px] uppercase tracking-[0.18em] text-[#111111] transition-colors hover:border-black hover:bg-[#111111] hover:text-[#F8F8F6]"
                             >
-                                CONTINUE BROWSING
+                                {t.cart.continueBrowsing}
                             </button>
                         </div>
                     ) : (
@@ -101,10 +104,10 @@ export default function CartDrawer() {
                                     }`}
                                 >
                                     <div className="flex h-24 w-20 shrink-0 items-center justify-center overflow-hidden rounded-none border border-black/15 bg-[#E8E6DF]">
-                                        <img
+                                        <StudioAssetImage
                                             src={item.image}
                                             alt={item.name}
-                                            className="h-full w-full object-contain p-1.5"
+                                            className="h-full w-full p-1.5"
                                         />
                                     </div>
 
@@ -117,7 +120,7 @@ export default function CartDrawer() {
                                                 {item.name}
                                             </h3>
                                             <p className="mt-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-black/65">
-                                                SIZE: {item.size_label}
+                                                {t.cart.sizeLabel}: {item.size_label}
                                             </p>
                                             <p className="mt-1.5 text-xs font-semibold tracking-tight text-[#111111]">
                                                 {formatIdr(item.unit_price_idr)}
@@ -156,7 +159,7 @@ export default function CartDrawer() {
                                                 aria-label={`Remove ${item.name}`}
                                                 className="cursor-pointer rounded-none font-mono text-[10px] uppercase tracking-[0.18em] text-black/55 underline underline-offset-4 transition-colors hover:text-[#111111] disabled:opacity-40"
                                             >
-                                                REMOVE
+                                                {t.cart.remove}
                                             </button>
                                         </div>
                                     </div>
@@ -170,21 +173,21 @@ export default function CartDrawer() {
                     <div className="border-t border-black/15 bg-[#E8E6DF] px-6 py-5">
                         <div className="flex items-center justify-between">
                             <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-black/60">
-                                SUBTOTAL
+                                {t.cart.subtotal}
                             </span>
                             <span className="text-base font-semibold tracking-tight text-[#111111]">
                                 {formatIdr(subtotalIdr)}
                             </span>
                         </div>
                         <p className="mt-1 text-[11px] text-black/55">
-                            Shipping &amp; archive packaging calculated at checkout.
+                            {t.cart.shippingNote}
                         </p>
                         <Link
                             href="/checkout"
                             onClick={closeCart}
                             className="mt-4 flex w-full items-center justify-between rounded-none bg-[#111111] px-5 py-4 text-xs font-medium uppercase tracking-[0.18em] text-[#F8F8F6] transition-opacity hover:opacity-85"
                         >
-                            <span>PROCEED TO CHECKOUT</span>
+                            <span>{t.cart.proceedCheckout}</span>
                             <span>→</span>
                         </Link>
                         <a
@@ -193,7 +196,7 @@ export default function CartDrawer() {
                             rel="noopener noreferrer"
                             className="mt-2.5 flex w-full items-center justify-between rounded-none border border-black/30 bg-transparent px-5 py-3 font-mono text-[11px] uppercase tracking-[0.16em] text-[#111111] transition-colors hover:border-black hover:bg-black/5"
                         >
-                            <span>CHECKOUT VIA WHATSAPP</span>
+                            <span>{t.cart.checkoutWa}</span>
                             <span>↗</span>
                         </a>
                     </div>

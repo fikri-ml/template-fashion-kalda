@@ -1,21 +1,50 @@
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useCart } from '../Contexts/CartContext';
+import { useLanguage } from '../Contexts/LanguageContext';
 import { formatIdr } from '../utils/formatIdr';
+import ArchiveSpecModal from './ArchiveSpecModal';
+import StudioAssetImage from './StudioAssetImage';
 
 export default function SneakerShowcaseSection({ sneakers = [] }) {
     const { addItem } = useCart();
+    const { t } = useLanguage();
     const [activeIndex, setActiveIndex] = useState(0);
     const [viewMode, setViewMode] = useState('runway'); // 'runway' | 'detail'
     const [activeImageIndex, setActiveImageIndex] = useState(0);
     const [selectedVariantByProduct, setSelectedVariantByProduct] = useState({});
     const [submitting, setSubmitting] = useState(false);
     const [sizePromptActive, setSizePromptActive] = useState(false);
+    const [specModalOpen, setSpecModalOpen] = useState(false);
     const sizePromptTimerRef = useRef(null);
     const dragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, hasDragged: false });
     const suppressClickRef = useRef(false);
     const [dragDelta, setDragDelta] = useState(0);
     const [isDragging, setIsDragging] = useState(false);
+
+    useEffect(() => {
+        if (!sneakers.length) {
+            return undefined;
+        }
+
+        const handleSelectSneaker = (event) => {
+            const detail = event.detail ?? {};
+            let nextIdx = typeof detail.index === 'number' ? detail.index : -1;
+            if (detail.id != null) {
+                const byId = sneakers.findIndex((s) => s.id === detail.id);
+                if (byId >= 0) {
+                    nextIdx = byId;
+                }
+            }
+            if (nextIdx >= 0 && nextIdx < sneakers.length) {
+                setActiveIndex(nextIdx);
+                setActiveImageIndex(0);
+            }
+        };
+
+        window.addEventListener('kalda:select-sneaker', handleSelectSneaker);
+        return () => window.removeEventListener('kalda:select-sneaker', handleSelectSneaker);
+    }, [sneakers]);
 
     if (!sneakers.length) {
         return null;
@@ -177,7 +206,7 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                 <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E5E5] pb-4 mb-8">
                     <div className="flex items-center gap-4">
                         <span className="text-[10px] uppercase tracking-[0.18em] text-[#7A7873]">
-                            Footwear Archive
+                            {t.sneakers.archiveLabel}
                         </span>
                         <span className="text-[10px] uppercase tracking-[0.18em] text-[#111111]">
                             {pad(activeIndex + 1)} / {pad(total)}
@@ -194,7 +223,7 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                     : 'border border-[#DCDAD5] text-[#7A7873] hover:text-[#111111]'
                             }`}
                         >
-                            Runway
+                            {t.sneakers.runway}
                         </button>
                         <button
                             type="button"
@@ -205,7 +234,7 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                     : 'border border-[#DCDAD5] text-[#7A7873] hover:text-[#111111]'
                             }`}
                         >
-                            Detail View
+                            {t.sneakers.detailView}
                         </button>
                     </div>
                 </div>
@@ -233,10 +262,10 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
 
                                 <button
                                     type="button"
-                                    onClick={() => setViewMode('detail')}
-                                    className="mt-6 inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-[#111111] border-b border-[#111111] pb-1 hover:opacity-75 transition-opacity"
+                                    onClick={() => setSpecModalOpen(true)}
+                                    className="mt-6 inline-flex cursor-pointer items-center gap-2 border-b border-[#111111] pb-1 text-xs font-medium uppercase tracking-[0.14em] text-[#111111] transition-opacity hover:opacity-75"
                                 >
-                                    <span>View details</span>
+                                    <span>{t.sneakers.viewDetails}</span>
                                     <span>→</span>
                                 </button>
                             </div>
@@ -371,11 +400,11 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                             className="group absolute top-1/2 w-72 sm:w-[340px] md:w-[390px] lg:w-[430px] bg-transparent focus:outline-none"
                                         >
                                             <div className="relative aspect-[2/1] w-full bg-transparent flex flex-col items-center justify-center">
-                                                <img
+                                                <StudioAssetImage
                                                     src={sneaker.primary_image}
                                                     alt={sneaker.name}
                                                     draggable={false}
-                                                    className="relative z-10 h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.04]"
+                                                    className="relative z-10 h-full w-full transition-transform duration-300 group-hover:scale-[1.04]"
                                                 />
                                                 <div
                                                     aria-hidden="true"
@@ -427,15 +456,15 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                 <div>
                                     <div className="flex items-center justify-between mb-2">
                                         <span className="text-[10px] uppercase tracking-[0.16em] text-[#7A7873]">
-                                            Size (EU)
+                                            {t.sneakers.sizeEu}
                                         </span>
                                         {selectedVariant ? (
                                             <span className="text-[10px] text-[#7A7873]">
-                                                {selectedVariant.stock} left
+                                                {selectedVariant.stock} {t.sneakers.left}
                                             </span>
                                         ) : sizePromptActive ? (
                                             <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-[#111111]">
-                                                Select a size below
+                                                {t.sneakers.selectSizeBelow}
                                             </span>
                                         ) : null}
                                     </div>
@@ -480,10 +509,10 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                     }`}
                                 >
                                     {submitting
-                                        ? 'Adding...'
+                                        ? t.sneakers.adding
                                         : selectedVariant
-                                          ? 'Add to bag'
-                                          : 'Select a size'}
+                                          ? t.sneakers.addToBag
+                                          : t.sneakers.selectASize}
                                 </button>
                             </div>
                         </div>
@@ -495,10 +524,10 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                         {/* Left: Hero Image + 4 Angle Thumbnails + Bottom Nav */}
                         <div>
                             <div className="aspect-[3/2] w-full bg-[#F5F5F4] border border-[#E5E5E5] flex items-center justify-center overflow-hidden">
-                                <img
+                                <StudioAssetImage
                                     src={activeImage}
                                     alt={`${activeSneaker.name} angle ${activeImageIndex + 1}`}
-                                    className="h-full w-full object-contain p-4 md:p-8"
+                                    className="h-full w-full p-4 md:p-8"
                                 />
                             </div>
 
@@ -518,10 +547,10 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                                         : 'border-[#E5E5E5] hover:border-[#7A7873]'
                                                 }`}
                                             >
-                                                <img
+                                                <StudioAssetImage
                                                     src={imgSrc}
                                                     alt=""
-                                                    className="h-full w-full object-contain p-1"
+                                                    className="h-full w-full p-1"
                                                 />
                                             </button>
                                         );
@@ -574,15 +603,15 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                 <div className="mt-8 border-t border-[#E5E5E5] pt-6">
                                     <div className="flex items-center justify-between mb-3">
                                         <span className="text-xs font-medium uppercase tracking-[0.14em] text-[#111111]">
-                                            Select size
+                                            {t.sneakers.selectSize}
                                         </span>
                                         {selectedVariant ? (
                                             <span className="text-[11px] text-[#7A7873]">
-                                                {selectedVariant.stock} in stock
+                                                {selectedVariant.stock} {t.sneakers.inStock}
                                             </span>
                                         ) : sizePromptActive ? (
                                             <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#111111]">
-                                                Select a size below
+                                                {t.sneakers.selectSizeBelow}
                                             </span>
                                         ) : null}
                                     </div>
@@ -630,10 +659,10 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                     }`}
                                 >
                                     {submitting
-                                        ? 'Adding...'
+                                        ? t.sneakers.adding
                                         : selectedVariant
-                                          ? 'Add to bag'
-                                          : 'Select a size'}
+                                          ? t.sneakers.addToBag
+                                          : t.sneakers.selectASize}
                                 </button>
 
                                 <button
@@ -641,12 +670,19 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                     onClick={() => setViewMode('runway')}
                                     className="mt-4 text-xs uppercase tracking-[0.14em] text-[#7A7873] hover:text-[#111111]"
                                 >
-                                    ← Back to runway view
+                                    {t.sneakers.backToRunway}
                                 </button>
                             </div>
                         </div>
                     </div>
                 )}
+            <ArchiveSpecModal
+                open={specModalOpen}
+                onClose={() => setSpecModalOpen(false)}
+                items={sneakers}
+                initialIndex={activeIndex}
+                contextLabel={t.specModal.footwearContext}
+            />
         </section>
     );
 }

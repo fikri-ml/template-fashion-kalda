@@ -1,30 +1,14 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import CartDrawer from '../Components/CartDrawer';
+import SearchOverlay from '../Components/SearchOverlay';
 import { CartProvider, useCart } from '../Contexts/CartContext';
+import { LanguageProvider, useLanguage } from '../Contexts/LanguageContext';
 
 export function useBagDrawer() {
     return useCart();
 }
-
-const faqs = [
-    {
-        question: 'Apakah semua produk di KALDA dijamin original?',
-        answer: 'Ya. Setiap pasang sepatu dan rilisan arsip telah melalui proses kurasi dan verifikasi keaslian secara ketat oleh tim studio kami.',
-    },
-    {
-        question: 'Bagaimana estimasi waktu pengiriman pesanan?',
-        answer: 'Pesanan diproses dalam 1×24 jam pada hari kerja. Area Jabodetabek 1–2 hari kerja, luar kota 2–5 hari kerja.',
-    },
-    {
-        question: 'Apakah ukuran yang sudah dibeli dapat ditukar?',
-        answer: 'Penukaran ukuran maksimal 3 hari setelah barang diterima, selama kondisi belum dipakai, tag terpasang, dan kotak utuh.',
-    },
-    {
-        question: 'Metode pembayaran apa saja yang diterima?',
-        answer: 'Virtual Account bank utama di Indonesia, QRIS, serta kartu kredit/debit dalam mata uang IDR.',
-    },
-];
 
 const WHATSAPP_NUMBER = '6283171715438';
 const ORDER_STORAGE_KEY = 'kalda_order_history';
@@ -47,9 +31,11 @@ const formatOrderDate = (dateString) => {
 
 export default function StorefrontLayout({ children }) {
     return (
-        <CartProvider>
-            <StorefrontLayoutContent>{children}</StorefrontLayoutContent>
-        </CartProvider>
+        <LanguageProvider>
+            <CartProvider>
+                <StorefrontLayoutContent>{children}</StorefrontLayoutContent>
+            </CartProvider>
+        </LanguageProvider>
     );
 }
 
@@ -59,8 +45,10 @@ function StorefrontLayoutContent({ children }) {
     const { url } = usePage();
     const user = auth?.user ?? null;
     const { count: bagCount, openCart } = useCart();
+    const { lang, setLang, t } = useLanguage();
 
     const [isLoginOpen, setIsLoginOpen] = useState(false);
+    const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [isOrderHistoryOpen, setIsOrderHistoryOpen] = useState(false);
     const [localOrders, setLocalOrders] = useState([]);
     const [trackOrderInput, setTrackOrderInput] = useState('');
@@ -70,7 +58,29 @@ function StorefrontLayoutContent({ children }) {
     const [openFaqIndex, setOpenFaqIndex] = useState(0);
     const [waMessage, setWaMessage] = useState('');
 
+    const looks = Array.isArray(pageProps?.looks) ? pageProps.looks : [];
+    const sneakers = Array.isArray(pageProps?.featuredSneakers) ? pageProps.featuredSneakers : [];
     const isHomePage = url === '/' || url.startsWith('/#');
+
+    useEffect(() => {
+        const handleGlobalSearchShortcut = (event) => {
+            const target = event.target;
+            const isEditable =
+                target &&
+                (target.tagName === 'INPUT' ||
+                    target.tagName === 'TEXTAREA' ||
+                    target.tagName === 'SELECT' ||
+                    target.isContentEditable);
+
+            if ((event.key === '/' && !isEditable) || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')) {
+                event.preventDefault();
+                setIsSearchOpen(true);
+            }
+        };
+
+        window.addEventListener('keydown', handleGlobalSearchShortcut);
+        return () => window.removeEventListener('keydown', handleGlobalSearchShortcut);
+    }, []);
 
     // Sinkronisasi riwayat pesanan dari localStorage & halaman OrderSuccess
     useEffect(() => {
@@ -213,36 +223,83 @@ function StorefrontLayoutContent({ children }) {
                                 href="/#lookbook"
                                 className="hover:text-[#111111] transition-colors"
                             >
-                                Lookbook
+                                {t.nav.lookbook}
                             </a>
                             <a
                                 href="/#sneakers"
                                 className="hover:text-[#111111] transition-colors"
                             >
-                                Sneakers
+                                {t.nav.sneakers}
                             </a>
                             <a
                                 href="/#about"
                                 className="hover:text-[#111111] transition-colors"
                             >
-                                About
+                                {t.nav.about}
                             </a>
                             <a
                                 href="/#faq"
                                 className="hidden sm:inline-block hover:text-[#111111] transition-colors"
                             >
-                                FAQ
+                                {t.nav.faq}
                             </a>
                         </nav>
 
-                        {/* Kanan: Bag & Login Pill Button */}
+                        {/* Kanan: Language Switcher, Bag & Login Pill Button */}
                         <div className="flex items-center justify-end gap-4 sm:gap-5">
+                            <div
+                                role="group"
+                                aria-label="Language switcher"
+                                className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.16em]"
+                            >
+                                <button
+                                    type="button"
+                                    onClick={() => setLang('id')}
+                                    aria-pressed={lang === 'id'}
+                                    className={`cursor-pointer transition-colors ${
+                                        lang === 'id'
+                                            ? 'font-semibold text-[#111111] underline underline-offset-4'
+                                            : 'text-black/40 hover:text-[#111111]'
+                                    }`}
+                                >
+                                    ID
+                                </button>
+                                <span aria-hidden="true" className="text-black/25">
+                                    /
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setLang('en')}
+                                    aria-pressed={lang === 'en'}
+                                    className={`cursor-pointer transition-colors ${
+                                        lang === 'en'
+                                            ? 'font-semibold text-[#111111] underline underline-offset-4'
+                                            : 'text-black/40 hover:text-[#111111]'
+                                    }`}
+                                >
+                                    EN
+                                </button>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => setIsSearchOpen(true)}
+                                aria-label="Search archive"
+                                className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium uppercase tracking-[0.16em] text-[#111111] transition-opacity hover:opacity-70"
+                            >
+                                <Search className="h-3.5 w-3.5" strokeWidth={1.6} />
+                                <span className="hidden md:inline">SEARCH</span>
+                                <span className="hidden lg:inline border border-black/20 px-1 py-0.5 font-mono text-[9px] leading-none text-black/55">
+                                    /
+                                </span>
+                            </button>
+
                             <button
                                 type="button"
                                 onClick={openCart}
                                 className="flex items-center gap-1.5 text-xs uppercase tracking-[0.16em] font-medium text-[#111111] hover:opacity-70 transition-opacity cursor-pointer"
                             >
-                                <span>Bag</span>
+                                <span>{t.nav.bag}</span>
                                 <span className="text-[#7A7873]">({bagCount})</span>
                             </button>
 
@@ -298,7 +355,7 @@ function StorefrontLayoutContent({ children }) {
                                             <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
                                             <circle cx="12" cy="7" r="4" />
                                         </svg>
-                                        <span className="hidden sm:inline-block">Sign In</span>
+                                        <span className="hidden sm:inline-block">{t.nav.signIn}</span>
                                     </button>
                                 )}
 
@@ -327,7 +384,7 @@ function StorefrontLayoutContent({ children }) {
                                             }}
                                             className="flex items-center justify-between w-full pb-2.5 mb-2.5 border-b border-[#E5E5E5] text-left text-[11px] font-medium uppercase tracking-[0.16em] text-[#111111] hover:opacity-70 transition-opacity cursor-pointer"
                                         >
-                                            <span>Riwayat Pesanan</span>
+                                            <span>{t.nav.orderHistory}</span>
                                             <span className="rounded-full bg-[#EAE8E3] px-2 py-0.5 text-[10px] font-semibold text-[#111111]">
                                                 {orders.length}
                                             </span>
@@ -339,7 +396,7 @@ function StorefrontLayoutContent({ children }) {
                                                 onClick={() => setIsAccountMenuOpen(false)}
                                                 className="flex items-center justify-between w-full pb-2.5 mb-2.5 border-b border-[#E5E5E5] text-left text-[11px] font-medium uppercase tracking-[0.16em] text-[#111111] hover:opacity-70 transition-opacity"
                                             >
-                                                <span>Admin Dashboard</span>
+                                                <span>{t.nav.adminDashboard}</span>
                                                 <span>↗</span>
                                             </Link>
                                         )}
@@ -349,7 +406,7 @@ function StorefrontLayoutContent({ children }) {
                                             onClick={handleLogout}
                                             className="flex items-center justify-between w-full text-left text-[11px] font-medium uppercase tracking-[0.16em] text-red-700 hover:opacity-70 transition-opacity cursor-pointer"
                                         >
-                                            <span>Logout</span>
+                                            <span>{t.nav.logout}</span>
                                             <span>→</span>
                                         </button>
                                     </div>
@@ -372,42 +429,83 @@ function StorefrontLayoutContent({ children }) {
                                 <div className="grid grid-cols-1 gap-10 md:grid-cols-12 md:gap-12 items-start">
                                     <div className="md:col-span-4 space-y-3">
                                         <span className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#7A7873]">
-                                            01 / Archive
+                                            {t.about.eyebrow}
                                         </span>
                                         <h2 className="font-[family-name:var(--font-display)] text-3xl md:text-4xl font-semibold uppercase tracking-[0.14em] text-[#111111]">
-                                            About KALDA
+                                            {t.about.title}
                                         </h2>
                                     </div>
 
                                     <div className="md:col-span-8 space-y-6 text-sm md:text-base leading-relaxed text-[#7A7873]">
                                         <p className="font-medium text-[#111111] text-base md:text-lg leading-relaxed">
-                                            KALDA adalah ruang arsip dan kurasi sepatu kontemporer di Jakarta yang mengedepankan siluet minimalis, material pilihan, serta inspeksi autentikasi ketat pada setiap rilisan.
+                                            {t.about.lead}
                                         </p>
                                         <p>
-                                            Setiap koleksi dikurasi secara mendalam untuk menjembatani fungsi harian dengan estetika arsitektural yang tak lekang oleh waktu.
+                                            {t.about.body}
                                         </p>
 
                                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 border-t border-[#E5E5E5] pt-8 text-xs uppercase tracking-[0.14em] text-[#111111]">
                                             <div className="space-y-1.5">
                                                 <span className="block text-[11px] text-[#7A7873]">
-                                                    Standar
+                                                    {t.about.standardLabel}
                                                 </span>
-                                                <p className="font-semibold">Kurasi & Autentikasi</p>
+                                                <p className="font-semibold">{t.about.standardValue}</p>
                                             </div>
                                             <div className="space-y-1.5">
                                                 <span className="block text-[11px] text-[#7A7873]">
-                                                    Lokasi
+                                                    {t.about.locationLabel}
                                                 </span>
-                                                <p className="font-semibold">Jakarta Selatan</p>
+                                                <p className="font-semibold">{t.about.locationValue}</p>
                                             </div>
                                             <div className="space-y-1.5">
                                                 <span className="block text-[11px] text-[#7A7873]">
-                                                    Transaksi
+                                                    {t.about.currencyLabel}
                                                 </span>
-                                                <p className="font-semibold">Currency — IDR</p>
+                                                <p className="font-semibold">{t.about.currencyValue}</p>
                                             </div>
                                         </div>
                                     </div>
+                                </div>
+                            </section>
+
+                            {/* SECTION AUTHENTICATION PROTOCOL */}
+                            <section
+                                id="protocol"
+                                className="scroll-mt-24 mx-auto max-w-[1440px] border-t border-black/15 px-6 py-20 md:px-12 md:py-24"
+                            >
+                                <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+                                    <div className="space-y-2">
+                                        <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-black/50">
+                                            {t.protocol.eyebrow}
+                                        </span>
+                                        <h2 className="font-[family-name:var(--font-display)] text-3xl md:text-4xl font-semibold uppercase tracking-[0.14em] text-[#111111]">
+                                            {t.protocol.title}
+                                        </h2>
+                                    </div>
+                                    <p className="max-w-md text-xs md:text-sm leading-relaxed text-black/65">
+                                        {t.protocol.subtitle}
+                                    </p>
+                                </div>
+
+                                <div className="mt-10 grid grid-cols-1 divide-y divide-black/15 border border-black/15 bg-[#F8F8F6] md:grid-cols-3 md:divide-x md:divide-y-0 md:divide-black/15">
+                                    {t.protocol.steps.map((step) => (
+                                        <div
+                                            key={step.number}
+                                            className="flex flex-col justify-between gap-6 p-6 md:p-8"
+                                        >
+                                            <span className="font-mono text-2xl font-semibold tracking-[0.1em] text-[#111111]">
+                                                {step.number}
+                                            </span>
+                                            <div className="space-y-2.5">
+                                                <h3 className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-black/70">
+                                                    {step.title}
+                                                </h3>
+                                                <p className="text-sm leading-relaxed text-black/75">
+                                                    {step.description}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    ))}
                                 </div>
                             </section>
 
@@ -419,18 +517,18 @@ function StorefrontLayoutContent({ children }) {
                                 <div className="grid grid-cols-1 gap-10 md:grid-cols-12 md:gap-12 items-start">
                                     <div className="md:col-span-4 space-y-3">
                                         <span className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#7A7873]">
-                                            02 / Support
+                                            {t.faq.eyebrow}
                                         </span>
                                         <h2 className="font-[family-name:var(--font-display)] text-3xl md:text-4xl font-semibold uppercase tracking-[0.14em] text-[#111111]">
-                                            FAQ
+                                            {t.faq.title}
                                         </h2>
                                         <p className="text-sm leading-relaxed text-[#7A7873] max-w-sm pt-1">
-                                            Pertanyaan umum seputar keaslian arsip, pengiriman, dan penukaran ukuran.
+                                            {t.faq.subtitle}
                                         </p>
                                     </div>
 
                                     <div className="md:col-span-8 divide-y divide-[#E5E5E5] border-t border-b border-[#E5E5E5]">
-                                        {faqs.map((item, idx) => {
+                                        {t.faq.items.map((item, idx) => {
                                             const isOpen = openFaqIndex === idx;
                                             return (
                                                 <div key={idx} className="py-5 md:py-6">
@@ -473,16 +571,16 @@ function StorefrontLayoutContent({ children }) {
                                         KALDA
                                     </Link>
                                     <p className="mt-3 text-xs uppercase tracking-[0.2em] text-black/55">
-                                        Jakarta Studio Archive — Kurasi Alas Kaki Pilihan.
+                                        {t.footer.tagline}
                                     </p>
                                 </div>
 
                                 <div>
                                     <h3 className="mb-3 text-[11px] font-medium uppercase tracking-[0.2em] text-black/50">
-                                        Tanya Langsung via WhatsApp
+                                        {t.footer.waTitle}
                                     </h3>
                                     <p className="max-w-md text-sm leading-relaxed text-black/90">
-                                        Tulis pertanyaan ukuran atau ketersediaan artikel, lalu klik submit untuk langsung terhubung ke WhatsApp studio.
+                                        {t.footer.waDesc}
                                     </p>
 
                                     <form
@@ -493,15 +591,15 @@ function StorefrontLayoutContent({ children }) {
                                             type="text"
                                             value={waMessage}
                                             onChange={(e) => setWaMessage(e.target.value)}
-                                            placeholder="Tulis pesan untuk WhatsApp..."
-                                            aria-label="Pesan WhatsApp untuk KALDA Studio"
+                                            placeholder={t.footer.waPlaceholder}
+                                            aria-label="WhatsApp message for KALDA Studio"
                                             className="w-full rounded-none bg-transparent px-0 py-3 text-sm text-[#111111] placeholder:text-black/40 focus:outline-none"
                                         />
                                         <button
                                             type="submit"
                                             className="flex shrink-0 cursor-pointer items-center gap-2 rounded-none py-3 text-xs font-medium uppercase tracking-widest text-[#111111] transition-opacity hover:opacity-60"
                                         >
-                                            <span>Submit</span>
+                                            <span>{t.footer.waSubmit}</span>
                                             <span aria-hidden="true" className="text-sm leading-none">
                                                 ↗
                                             </span>
@@ -512,7 +610,7 @@ function StorefrontLayoutContent({ children }) {
 
                             <div id="contact" className="py-10 lg:col-span-3 lg:px-10 lg:py-16">
                                 <h3 className="mb-4 text-[11px] font-medium uppercase tracking-[0.2em] text-black/50">
-                                    Kontak
+                                    {t.footer.contactTitle}
                                 </h3>
                                 <ul className="space-y-5 text-sm leading-relaxed text-black/90">
                                     <li>
@@ -539,31 +637,47 @@ function StorefrontLayoutContent({ children }) {
                                             studio@kalda-archive.id
                                         </a>
                                     </li>
+                                    <li>
+                                        <span className="mb-1 block text-[10px] uppercase tracking-widest text-black/45">
+                                            Instagram
+                                        </span>
+                                        <a
+                                            href="https://instagram.com/kalda.archive"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="relative inline-flex items-center gap-1 pb-0.5 text-sm text-black/90 after:absolute after:bottom-0 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-black after:transition-transform after:duration-300 after:content-[''] hover:after:scale-x-100"
+                                        >
+                                            <span>@kalda.archive</span>
+                                            <span aria-hidden="true" className="text-xs leading-none">
+                                                ↗
+                                            </span>
+                                        </a>
+                                    </li>
                                 </ul>
                             </div>
 
                             <div className="py-10 lg:col-span-3 lg:py-16 lg:pl-10">
                                 <h3 className="mb-4 text-[11px] font-medium uppercase tracking-[0.2em] text-black/50">
-                                    Studio
+                                    {t.footer.studioTitle}
                                 </h3>
                                 <ul className="space-y-5 text-sm leading-relaxed text-black/90">
                                     <li>
                                         <span className="mb-1 block text-[10px] uppercase tracking-widest text-black/45">
-                                            Lokasi
+                                            {t.footer.locationLabel}
                                         </span>
-                                        <span>Jakarta Selatan, Indonesia</span>
+                                        <span>{t.footer.locationValue}</span>
                                     </li>
                                     <li>
                                         <span className="mb-1 block text-[10px] uppercase tracking-widest text-black/45">
-                                            Operasional
+                                            {t.footer.hoursLabel}
                                         </span>
-                                        <span>Senin – Sabtu, 10:00 – 19:00 WIB</span>
+                                        <span>{t.footer.hoursValue}</span>
                                     </li>
                                     <li>
                                         <span className="mb-1 block text-[10px] uppercase tracking-widest text-black/45">
-                                            Kunjungan
+                                            {t.footer.visitLabel}
                                         </span>
-                                        <span>Kunjungan Studio dengan Janji Temu</span>
+                                        <span>{t.footer.visitValue}</span>
                                     </li>
                                 </ul>
                             </div>
@@ -573,11 +687,25 @@ function StorefrontLayoutContent({ children }) {
                     <div className="border-t border-black/15">
                         <div className="mx-auto flex w-full max-w-[1440px] flex-col items-start justify-between gap-2 px-6 py-5 sm:flex-row sm:items-center md:px-12">
                             <span className="text-xs text-black/55">
-                                © {new Date().getFullYear()} KALDA — Jakarta Studio Archive. All Rights Reserved.
+                                © {new Date().getFullYear()} KALDA — Jakarta Studio Archive. {t.footer.rights}
                             </span>
-                            <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-black/80">
-                                Jakarta • Indonesia
-                            </span>
+                            <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+                                <a
+                                    href="#privacy-policy"
+                                    className="font-mono text-[10px] uppercase tracking-widest opacity-60 transition-opacity hover:opacity-100"
+                                >
+                                    PRIVACY POLICY
+                                </a>
+                                <a
+                                    href="#terms"
+                                    className="font-mono text-[10px] uppercase tracking-widest opacity-60 transition-opacity hover:opacity-100"
+                                >
+                                    TERMS
+                                </a>
+                                <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-black/80">
+                                    Jakarta • Indonesia
+                                </span>
+                            </div>
                         </div>
                     </div>
                 </footer>
@@ -1079,6 +1207,12 @@ function StorefrontLayoutContent({ children }) {
                 )}
 
                 <CartDrawer />
+                <SearchOverlay
+                    open={isSearchOpen}
+                    onClose={() => setIsSearchOpen(false)}
+                    sneakers={sneakers}
+                    looks={looks}
+                />
             </div>
     );
 }
