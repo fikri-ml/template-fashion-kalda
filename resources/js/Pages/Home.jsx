@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import LookbookSection from '../Components/LookbookSection';
 import SneakerShowcaseSection from '../Components/SneakerShowcaseSection';
 import StorefrontLayout from '../Layouts/StorefrontLayout';
@@ -9,11 +9,12 @@ export default function Home({
     campaignBanners = [],
     homeSections = [],
 }) {
+    const { siteSettings } = usePage().props;
     const activeBanner = Array.isArray(campaignBanners) && campaignBanners.length > 0 ? campaignBanners[0] : null;
 
     return (
         <StorefrontLayout homeSections={homeSections}>
-            <Head title="Editorial Footwear & Lookbook" />
+            <Head title={siteSettings?.seo?.meta_title || 'Editorial Footwear & Lookbook'} />
             {activeBanner && (
                 <section className="mx-auto max-w-[1440px] px-6 pt-6 md:px-10">
                     <div className="flex flex-wrap items-center justify-between gap-4 border border-[#DCD9D2] bg-[#EAE8E3] px-6 py-4">

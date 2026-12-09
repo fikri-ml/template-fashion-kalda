@@ -223,6 +223,25 @@ class ProductService
             fn (string $path): bool => $path !== '',
         ));
 
+        $selectedFromLibrary = array_values(array_filter(
+            array_map(fn ($path): string => trim((string) $path), (array) ($validated['gallery_media_paths'] ?? [])),
+            fn (string $path): bool => $path !== '',
+        ));
+
+        $images = [...$images, ...$selectedFromLibrary];
+
+        $removed = array_values(array_filter(
+            array_map(fn ($path): string => trim((string) $path), (array) ($validated['removed_gallery_images'] ?? [])),
+            fn (string $path): bool => $path !== '',
+        ));
+
+        if ($removed !== []) {
+            $images = array_values(array_filter(
+                $images,
+                fn (string $path): bool => ! in_array($path, $removed, true),
+            ));
+        }
+
         foreach ($files as $index => $file) {
             if (! $file instanceof UploadedFile) {
                 continue;

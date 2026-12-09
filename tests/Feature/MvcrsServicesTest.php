@@ -14,6 +14,7 @@ use App\Services\CmsService;
 use App\Services\LookService;
 use App\Services\OrderService;
 use App\Services\WebpImageService;
+use GdImage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -204,6 +205,38 @@ class MvcrsServicesTest extends TestCase
 
         $this->assertNull(MediaAsset::find($asset->id));
         $this->assertFileDoesNotExist(public_path(ltrim($asset->path, '/')));
+    }
+
+    public function test_background_removal_downscales_large_uploads_and_produces_transparent_png(): void
+    {
+        $this->seed();
+
+        $webpService = app(WebpImageService::class);
+        // ~4.3 MP upload: segmentation is capped at 1600px before allocating masks.
+        $file = UploadedFile::fake()->image('large-background.png', 2400, 1800);
+
+        $asset = $webpService->uploadAsset($file, folder: 'media', altText: 'Large background removal', removeBackground: true);
+
+        try {
+            $this->assertSame('image/png', $asset->mime_type);
+            $this->assertLessThanOrEqual(
+                WebpImageService::MAX_BACKGROUND_REMOVAL_DIMENSION,
+                max((int) $asset->width, (int) $asset->height),
+            );
+
+            $absolutePath = public_path(ltrim($asset->path, '/'));
+            $this->assertFileExists($absolutePath);
+
+            $png = imagecreatefrompng($absolutePath);
+            $this->assertInstanceOf(GdImage::class, $png);
+
+            $cornerAlpha = (imagecolorat($png, 0, 0) & 0x7F000000) >> 24;
+            $this->assertSame(127, $cornerAlpha);
+
+            imagedestroy($png);
+        } finally {
+            $webpService->deleteAsset($asset);
+        }
     }
 
     public function test_cms_service_reads_settings_scheduled_banners_and_published_home_sections(): void

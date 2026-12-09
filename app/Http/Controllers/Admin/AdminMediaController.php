@@ -55,6 +55,7 @@ class AdminMediaController extends Controller
             'file' => ['required', 'file', 'mimes:jpeg,jpg,png,webp,gif,svg', 'max:10240'],
             'folder' => ['required', 'string', Rule::in(['products', 'looks', 'banners', 'cms', 'general'])],
             'alt_text' => ['nullable', 'string', 'max:255'],
+            'remove_background' => ['nullable', 'boolean'],
         ]);
 
         $asset = $this->webpImageService->uploadAsset(
@@ -62,6 +63,7 @@ class AdminMediaController extends Controller
             folder: $validated['folder'],
             altText: $validated['alt_text'] ?? null,
             uploadedBy: $request->user()?->id,
+            removeBackground: (bool) ($validated['remove_background'] ?? false),
         );
 
         $asset->setAttribute('reference_count', 0);

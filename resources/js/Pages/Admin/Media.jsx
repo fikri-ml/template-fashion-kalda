@@ -29,6 +29,7 @@ export default function Media({ media = [], filters = {}, folders = [] }) {
         file: null,
         folder: 'general',
         alt_text: '',
+        remove_background: false,
     });
 
     useEffect(() => {
@@ -51,8 +52,21 @@ export default function Media({ media = [], filters = {}, folders = [] }) {
             return;
         }
 
+        // Server-side removal (rembg/GD) is preferred for cleaner cutouts.
+        // When remove-background is requested alone, send the original file and let backend process it.
+        if (nextRemoveBg && !nextConvertSvg) {
+            uploadForm.setData((data) => ({ ...data, file, remove_background: true }));
+            setImageProcessing({
+                active: false,
+                label: 'Background akan dihapus di server saat upload (hasil lebih bersih).',
+                progress: 100,
+                error: '',
+            });
+            return;
+        }
+
         if (!nextRemoveBg && !nextConvertSvg) {
-            uploadForm.setData('file', file);
+            uploadForm.setData((data) => ({ ...data, file, remove_background: false }));
             setImageProcessing({ active: false, label: '', progress: 0, error: '' });
             return;
         }
@@ -60,7 +74,8 @@ export default function Media({ media = [], filters = {}, folders = [] }) {
         setImageProcessing({ active: true, label: 'Memproses gambar…', progress: 5, error: '' });
         try {
             const processed = await processUploadedImage(file, {
-                removeBackground: nextRemoveBg,
+                // When SVG conversion is also requested, do client-side cutout first then convert to SVG.
+                removeBackground: nextRemoveBg && nextConvertSvg,
                 convertToSvg: nextConvertSvg,
                 onProgress: (status) => {
                     setImageProcessing({
@@ -71,17 +86,17 @@ export default function Media({ media = [], filters = {}, folders = [] }) {
                     });
                 },
             });
-            uploadForm.setData('file', processed);
+            uploadForm.setData((data) => ({ ...data, file: processed, remove_background: false }));
             setImageProcessing({ active: false, label: `Siap: ${processed.name}`, progress: 100, error: '' });
         } catch (err) {
-            uploadForm.setData('file', null);
+            uploadForm.setData((data) => ({ ...data, file: null, remove_background: false }));
             setImageProcessing({
                 active: false,
                 label: '',
                 progress: 0,
                 error:
                     (err?.message ? `${err.message} ` : '') +
-                    'Gagal menghapus background di browser. Silakan coba lagi atau nonaktifkan opsi tersebut.',
+                    'Gagal memproses gambar di browser. Coba lagi atau nonaktifkan opsi tersebut.',
             });
         }
     };
@@ -103,6 +118,7 @@ export default function Media({ media = [], filters = {}, folders = [] }) {
 
     const handleRemoveBgToggle = (checked) => {
         setRemoveBgEnabled(checked);
+        uploadForm.setData('remove_background', checked && !convertSvgEnabled);
         if (rawSelectedFile) {
             runFileProcessing(rawSelectedFile, checked, convertSvgEnabled);
         }
@@ -110,6 +126,7 @@ export default function Media({ media = [], filters = {}, folders = [] }) {
 
     const handleConvertSvgToggle = (checked) => {
         setConvertSvgEnabled(checked);
+        uploadForm.setData('remove_background', removeBgEnabled && !checked);
         if (rawSelectedFile) {
             runFileProcessing(rawSelectedFile, removeBgEnabled, checked);
         }
@@ -117,7 +134,7 @@ export default function Media({ media = [], filters = {}, folders = [] }) {
 
     const clearSelectedFile = () => {
         setRawSelectedFile(null);
-        uploadForm.setData('file', null);
+        uploadForm.setData((data) => ({ ...data, file: null, remove_background: false }));
         setImageProcessing({ active: false, label: '', progress: 0, error: '' });
         if (fileInputRef.current) {
             fileInputRef.current.value = '';

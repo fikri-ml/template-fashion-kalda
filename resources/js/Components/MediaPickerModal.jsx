@@ -8,7 +8,11 @@ export default function MediaPickerModal({
     open,
     onClose,
     onSelect,
+    onSelectMany,
+    multiple = false,
     defaultFolder = 'general',
+    title = 'Media Library',
+    confirmLabel = 'Add Selected',
 }) {
     const [assets, setAssets] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -16,6 +20,7 @@ export default function MediaPickerModal({
     const [search, setSearch] = useState('');
     const [uploading, setUploading] = useState(false);
     const [uploadError, setUploadError] = useState('');
+    const [selectedIds, setSelectedIds] = useState([]);
 
     const fetchAssets = async (targetFolder = folder, targetSearch = search) => {
         setLoading(true);
@@ -42,6 +47,7 @@ export default function MediaPickerModal({
 
     useEffect(() => {
         if (open) {
+            setSelectedIds([]);
             fetchAssets(folder, search);
         }
     }, [open, folder]);
@@ -75,7 +81,11 @@ export default function MediaPickerModal({
             }
 
             if (json?.asset) {
-                onSelect(json.asset);
+                if (multiple && onSelectMany) {
+                    onSelectMany([json.asset]);
+                } else {
+                    onSelect(json.asset);
+                }
                 onClose();
             }
         } catch {
@@ -86,11 +96,28 @@ export default function MediaPickerModal({
         }
     };
 
+    const toggleSelect = (asset) => {
+        setSelectedIds((prev) =>
+            prev.includes(asset.id) ? prev.filter((id) => id !== asset.id) : [...prev, asset.id],
+        );
+    };
+
+    const handleConfirmSelected = () => {
+        const selected = assets.filter((asset) => selectedIds.includes(asset.id));
+        if (selected.length === 0) return;
+        if (onSelectMany) {
+            onSelectMany(selected);
+        } else if (onSelect) {
+            selected.forEach((asset) => onSelect(asset));
+        }
+        onClose();
+    };
+
     return (
         <AdminModal
             open={open}
             onClose={onClose}
-            title="Media Library"
+            title={title}
             maxWidth="max-w-4xl"
         >
             <div className="space-y-4">
@@ -154,33 +181,76 @@ export default function MediaPickerModal({
                         <p className="mt-2 text-sm text-muted">No media assets found in this folder.</p>
                     </div>
                 ) : (
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-5">
-                        {assets.map((asset) => (
-                            <button
-                                key={asset.id}
-                                type="button"
-                                onClick={() => {
-                                    onSelect(asset);
-                                    onClose();
-                                }}
-                                className="group flex flex-col overflow-hidden rounded-md border border-line bg-canvas text-left transition-colors hover:border-ink"
-                            >
-                                <div className="aspect-square w-full overflow-hidden bg-subtle">
-                                    <img
-                                        src={asset.path}
-                                        alt={asset.alt_text || asset.filename}
-                                        className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                                    />
+                    <>
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-5">
+                            {assets.map((asset) => {
+                                const isSelected = selectedIds.includes(asset.id);
+                                return (
+                                    <button
+                                        key={asset.id}
+                                        type="button"
+                                        onClick={() => {
+                                            if (multiple) {
+                                                toggleSelect(asset);
+                                                return;
+                                            }
+                                            onSelect(asset);
+                                            onClose();
+                                        }}
+                                        className={`group relative flex flex-col overflow-hidden rounded-md border bg-canvas text-left transition-colors hover:border-ink ${
+                                            isSelected ? 'border-ink ring-1 ring-ink' : 'border-line'
+                                        }`}
+                                    >
+                                        {multiple && (
+                                            <span
+                                                className={`absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full border text-[10px] font-semibold ${
+                                                    isSelected
+                                                        ? 'border-ink bg-ink text-white'
+                                                        : 'border-black/15 bg-white/90 text-black/40'
+                                                }`}
+                                            >
+                                                {isSelected ? '✓' : ''}
+                                            </span>
+                                        )}
+                                        <div className="aspect-square w-full overflow-hidden bg-subtle">
+                                            <img
+                                                src={asset.path}
+                                                alt={asset.alt_text || asset.filename}
+                                                className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                                            />
+                                        </div>
+                                        <div className="p-2">
+                                            <p className="truncate text-[11px] font-medium text-ink">
+                                                {asset.filename}
+                                            </p>
+                                            <p className="text-[10px] text-muted uppercase">{asset.folder}</p>
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        {multiple && (
+                            <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
+                                <p className="text-xs text-muted">
+                                    {selectedIds.length} image{selectedIds.length === 1 ? '' : 's'} selected
+                                </p>
+                                <div className="flex items-center gap-2">
+                                    <button type="button" onClick={onClose} className="btn-secondary px-3 py-2 text-xs">
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={handleConfirmSelected}
+                                        disabled={selectedIds.length === 0}
+                                        className="btn-primary px-3 py-2 text-xs disabled:opacity-50"
+                                    >
+                                        {confirmLabel}
+                                    </button>
                                 </div>
-                                <div className="p-2">
-                                    <p className="truncate text-[11px] font-medium text-ink">
-                                        {asset.filename}
-                                    </p>
-                                    <p className="text-[10px] text-muted uppercase">{asset.folder}</p>
-                                </div>
-                            </button>
-                        ))}
-                    </div>
+                            </div>
+                        )}
+                    </>
                 )}
             </div>
         </AdminModal>

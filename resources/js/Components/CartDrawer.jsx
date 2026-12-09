@@ -5,6 +5,24 @@ import { useLanguage } from '../Contexts/LanguageContext';
 import { formatIdr } from '../utils/formatIdr';
 import StudioAssetImage from './StudioAssetImage';
 
+const getSizeOptions = (item) => {
+    const variants = Array.isArray(item.available_variants) ? item.available_variants : [];
+    const options = variants.filter(
+        (variant) => variant.is_available !== false && Number(variant.stock) > 0,
+    );
+
+    if (!options.some((variant) => variant.size_label === item.size_label)) {
+        options.unshift({
+            id: item.product_variant_id ?? item.key,
+            size_label: item.size_label,
+            stock: item.stock ?? 1,
+            is_available: true,
+        });
+    }
+
+    return options;
+};
+
 export default function CartDrawer() {
     const { t } = useLanguage();
     const {
@@ -15,6 +33,7 @@ export default function CartDrawer() {
         pendingKey,
         closeCart,
         updateQuantity,
+        updateItemSize,
         removeItem,
         buildWhatsAppCheckoutUrl,
     } = useCart();
@@ -95,6 +114,7 @@ export default function CartDrawer() {
                     ) : (
                         items.map((item) => {
                             const isBusy = pendingKey === item.key;
+                            const sizeOptions = getSizeOptions(item);
 
                             return (
                                 <div
@@ -119,9 +139,31 @@ export default function CartDrawer() {
                                             <h3 className="mt-0.5 truncate text-xs font-semibold uppercase tracking-[0.08em] text-[#111111]">
                                                 {item.name}
                                             </h3>
-                                            <p className="mt-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-black/65">
-                                                {t.cart.sizeLabel}: {item.size_label}
-                                            </p>
+                                            <label className="mt-1.5 flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-black/65">
+                                                <span>{t.cart.sizeLabel}:</span>
+                                                <select
+                                                    value={item.size_label}
+                                                    onChange={(event) =>
+                                                        updateItemSize(
+                                                            item.key,
+                                                            item.size_label,
+                                                            event.target.value,
+                                                        )
+                                                    }
+                                                    disabled={isBusy}
+                                                    aria-label={`${t.cart.sizeLabel} ${item.name}`}
+                                                    className="border border-black/20 bg-[#FFFFFF] px-2 py-0.5 font-mono text-[11px] uppercase tracking-[0.12em] text-[#111111] focus:border-[#111111] focus:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                                                >
+                                                    {sizeOptions.map((variant) => (
+                                                        <option
+                                                            key={`${item.key}-${variant.id ?? variant.size_label}`}
+                                                            value={variant.size_label}
+                                                        >
+                                                            {variant.size_label}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </label>
                                             <p className="mt-1.5 text-xs font-semibold tracking-tight text-[#111111]">
                                                 {formatIdr(item.unit_price_idr)}
                                             </p>

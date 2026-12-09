@@ -34,6 +34,8 @@ function isFootwearProduct(product) {
 }
 
 const padIndex = (num) => String(num).padStart(2, '0');
+const SWIPE_THRESHOLD = 40;
+const MAX_DRAG_OFFSET = 96;
 
 export default function ArchiveSpecModal({
     open,
@@ -41,6 +43,8 @@ export default function ArchiveSpecModal({
     items = [],
     initialIndex = 0,
     contextLabel = 'ARCHIVE SPEC SHEET',
+    closeOnBackdrop = true,
+    closeOnEscape = true,
 }) {
     const { addItem } = useCart();
     const { t } = useLanguage();
@@ -49,7 +53,15 @@ export default function ArchiveSpecModal({
     const [selectedVariantId, setSelectedVariantId] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     const [sizePromptActive, setSizePromptActive] = useState(false);
+    const [dragOffsetX, setDragOffsetX] = useState(0);
+    const [isDragging, setIsDragging] = useState(false);
     const promptTimerRef = useRef(null);
+    const dragStateRef = useRef({
+        active: false,
+        pointerId: null,
+        startX: 0,
+        deltaX: 0,
+    });
 
     useEffect(() => {
         if (open) {
@@ -58,6 +70,9 @@ export default function ArchiveSpecModal({
             setActiveImageIndex(0);
             setSelectedVariantId(null);
             setSizePromptActive(false);
+            setDragOffsetX(0);
+            setIsDragging(false);
+            dragStateRef.current = { active: false, pointerId: null, startX: 0, deltaX: 0 };
         }
     }, [open, initialIndex, items.length]);
 
@@ -65,6 +80,9 @@ export default function ArchiveSpecModal({
         setActiveImageIndex(0);
         setSelectedVariantId(null);
         setSizePromptActive(false);
+        setDragOffsetX(0);
+        setIsDragging(false);
+        dragStateRef.current = { active: false, pointerId: null, startX: 0, deltaX: 0 };
     }, [currentIndex]);
 
     useEffect(() => {
@@ -83,6 +101,12 @@ export default function ArchiveSpecModal({
         const prevOverflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
 
+        if (!closeOnEscape) {
+            return () => {
+                document.body.style.overflow = prevOverflow;
+            };
+        }
+
         const handleKeyDown = (event) => {
             if (event.key === 'Escape') {
                 onClose();
@@ -94,7 +118,7 @@ export default function ArchiveSpecModal({
             document.body.style.overflow = prevOverflow;
             window.removeEventListener('keydown', handleKeyDown);
         };
-    }, [open, onClose]);
+    }, [open, onClose, closeOnEscape]);
 
     if (!open || !items.length) {
         return null;
@@ -117,6 +141,60 @@ export default function ArchiveSpecModal({
         }
         const clamped = (nextIndex + items.length) % items.length;
         setCurrentIndex(clamped);
+    };
+
+    const handleSlidePointerDown = (event) => {
+        if (items.length <= 1) {
+            return;
+        }
+        if (event.pointerType === 'mouse' && event.button !== 0) {
+            return;
+        }
+
+        dragStateRef.current = {
+            active: true,
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            deltaX: 0,
+        };
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        setIsDragging(true);
+        setDragOffsetX(0);
+    };
+
+    const handleSlidePointerMove = (event) => {
+        if (!dragStateRef.current.active || dragStateRef.current.pointerId !== event.pointerId) {
+            return;
+        }
+
+        const dx = event.clientX - dragStateRef.current.startX;
+        dragStateRef.current.deltaX = dx;
+        const damped = Math.max(-MAX_DRAG_OFFSET, Math.min(MAX_DRAG_OFFSET, dx * 0.55));
+        setDragOffsetX(damped);
+    };
+
+    const finishSlideDrag = (event, shouldSwitch) => {
+        if (!dragStateRef.current.active || dragStateRef.current.pointerId !== event.pointerId) {
+            return;
+        }
+
+        const deltaX = dragStateRef.current.deltaX;
+        dragStateRef.current = { active: false, pointerId: null, startX: 0, deltaX: 0 };
+
+        if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+
+        setIsDragging(false);
+        setDragOffsetX(0);
+
+        if (shouldSwitch && Math.abs(deltaX) > SWIPE_THRESHOLD) {
+            if (deltaX < 0) {
+                switchProduct(currentIndex + 1);
+            } else {
+                switchProduct(currentIndex - 1);
+            }
+        }
     };
 
     const handleSelectVariant = (variant) => {
@@ -155,7 +233,7 @@ export default function ArchiveSpecModal({
             role="dialog"
             aria-modal="true"
             aria-label={`${product.name} specification`}
-            onClick={onClose}
+            onClick={closeOnBackdrop ? onClose : undefined}
         >
             <div
                 className="relative z-10 flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-none border border-black/20 bg-[#F8F8F6] text-[#111111]"
@@ -177,24 +255,29 @@ export default function ArchiveSpecModal({
                 </div>
 
                 <div className="grid flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-12 lg:overflow-hidden">
-                    <div className="flex flex-col justify-between border-b border-black/15 bg-[#E8E6DF]/55 p-6 sm:p-8 lg:col-span-6 lg:border-b-0 lg:border-r">
-                        <div className="flex items-center justify-between">
-                            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[#111111]">
-                                {padIndex(currentIndex + 1)} / {padIndex(items.length)}
-                            </span>
+                    <div className="flex flex-col justify-between gap-5 border-b border-black/15 bg-[#EAE8E3]/70 p-6 sm:p-7 lg:col-span-6 lg:border-b-0 lg:border-r">
+                        <div className="flex items-center justify-between gap-4">
+                            <div className="flex items-baseline gap-1.5 font-mono text-xs uppercase tracking-[0.2em]">
+                                <span className="font-semibold text-[#111111]">
+                                    {padIndex(currentIndex + 1)}
+                                </span>
+                                <span className="text-[#111111]/45">
+                                    / {padIndex(items.length)}
+                                </span>
+                            </div>
                             {items.length > 1 && (
-                                <div className="flex items-center gap-3">
+                                <div className="flex items-center gap-1.5">
                                     <button
                                         type="button"
                                         onClick={() => switchProduct(currentIndex - 1)}
-                                        className="cursor-pointer rounded-none font-mono text-[11px] uppercase tracking-[0.16em] text-black/60 transition-colors hover:text-[#111111]"
+                                        className="cursor-pointer rounded-none border border-[#DCD9D2] bg-[#F5F5F4] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.18em] text-[#111111] transition-colors duration-200 hover:border-[#111111] hover:bg-[#111111] hover:text-[#F5F5F4] active:scale-[0.98]"
                                     >
                                         {t.specModal.prev}
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => switchProduct(currentIndex + 1)}
-                                        className="cursor-pointer rounded-none font-mono text-[11px] uppercase tracking-[0.16em] text-black/60 transition-colors hover:text-[#111111]"
+                                        className="cursor-pointer rounded-none border border-[#DCD9D2] bg-[#F5F5F4] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.18em] text-[#111111] transition-colors duration-200 hover:border-[#111111] hover:bg-[#111111] hover:text-[#F5F5F4] active:scale-[0.98]"
                                     >
                                         {t.specModal.next}
                                     </button>
@@ -202,33 +285,114 @@ export default function ArchiveSpecModal({
                             )}
                         </div>
 
-                        <div className="my-6 flex flex-1 items-center justify-center">
-                            <StudioAssetImage
-                                src={activeImage}
-                                alt={product.name}
-                                className="max-h-[320px] w-full lg:max-h-[420px]"
-                            />
+                        <div
+                            onPointerDown={handleSlidePointerDown}
+                            onPointerMove={handleSlidePointerMove}
+                            onPointerUp={(e) => finishSlideDrag(e, true)}
+                            onPointerCancel={(e) => finishSlideDrag(e, false)}
+                            className={`relative flex min-h-[280px] flex-1 select-none touch-pan-y items-center justify-center overflow-hidden border border-[#DCD9D2] bg-gradient-to-b from-[#F8F8F6] to-[#F1EFEA] p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_12px_28px_rgba(17,17,17,0.04)] sm:min-h-[340px] sm:p-8 lg:min-h-[380px] ${
+                                items.length > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab active:cursor-grabbing') : ''
+                            }`}
+                        >
+                            <div
+                                key={`${product.id}-${activeImageIndex}`}
+                                style={{
+                                    transform: dragOffsetX !== 0 ? `translate3d(${dragOffsetX}px, 0, 0)` : undefined,
+                                    transition: isDragging ? 'none' : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
+                                }}
+                                className="lookbook-soft-in flex h-full w-full items-center justify-center"
+                            >
+                                <StudioAssetImage
+                                    src={activeImage}
+                                    alt={product.name}
+                                    draggable={false}
+                                    className="pointer-events-none max-h-[300px] w-full drop-shadow-[0_14px_24px_rgba(17,17,17,0.08)] sm:max-h-[350px] lg:max-h-[400px]"
+                                />
+                            </div>
                         </div>
 
-                        {gallery.length > 1 && (
-                            <div className="flex flex-wrap items-center gap-2 pt-2">
-                                {gallery.map((src, idx) => (
-                                    <button
-                                        key={`${product.id}-spec-thumb-${idx}`}
-                                        type="button"
-                                        onClick={() => setActiveImageIndex(idx)}
-                                        aria-label={`View angle ${idx + 1}`}
-                                        className={`h-14 w-14 cursor-pointer overflow-hidden rounded-none border bg-[#F8F8F6] transition-colors ${
-                                            idx === activeImageIndex
-                                                ? 'border-[#111111]'
-                                                : 'border-black/15 hover:border-black/50'
-                                        }`}
-                                    >
-                                        <StudioAssetImage src={src} alt="" className="h-full w-full p-1" />
-                                    </button>
-                                ))}
-                            </div>
-                        )}
+                        <div className="space-y-3">
+                            {gallery.length > 1 && (
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {gallery.map((src, idx) => (
+                                        <button
+                                            key={`${product.id}-spec-thumb-${idx}`}
+                                            type="button"
+                                            onClick={() => setActiveImageIndex(idx)}
+                                            aria-label={`View angle ${idx + 1}`}
+                                            className={`h-12 w-12 cursor-pointer overflow-hidden rounded-none border bg-[#F5F5F4] transition-colors ${
+                                                idx === activeImageIndex
+                                                    ? 'border-[#111111]'
+                                                    : 'border-[#DCD9D2] hover:border-[#111111]/55'
+                                            }`}
+                                        >
+                                            <StudioAssetImage src={src} alt="" className="h-full w-full p-1" />
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+
+                            {items.length > 1 && (
+                                <div className="space-y-2.5 border-t border-[#DCD9D2] pt-3">
+                                    <div className="flex items-center gap-1.5" role="tablist" aria-label="Slide progress">
+                                        {items.map((item, idx) => {
+                                            const isActive = idx === currentIndex;
+                                            return (
+                                                <button
+                                                    key={`${item.id ?? idx}-bar`}
+                                                    type="button"
+                                                    onClick={() => switchProduct(idx)}
+                                                    aria-label={`Go to item ${padIndex(idx + 1)}: ${item.name}`}
+                                                    aria-current={isActive ? 'true' : undefined}
+                                                    className={`h-1 flex-1 cursor-pointer transition-all duration-200 ${
+                                                        isActive
+                                                            ? 'bg-[#111111]'
+                                                            : 'bg-[#DCD9D2] hover:bg-[#111111]/40'
+                                                    }`}
+                                                />
+                                            );
+                                        })}
+                                    </div>
+
+                                    <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+                                        {items.map((item, idx) => {
+                                            const isActive = idx === currentIndex;
+                                            const thumbSrc = item.primary_image || item.gallery_images?.[0];
+                                            return (
+                                                <button
+                                                    key={`${item.id ?? idx}-item-thumb`}
+                                                    type="button"
+                                                    onClick={() => switchProduct(idx)}
+                                                    aria-label={`Select ${item.name} (${padIndex(idx + 1)})`}
+                                                    className={`group flex shrink-0 cursor-pointer items-center gap-2 border px-2 py-1.5 transition-all duration-200 ${
+                                                        isActive
+                                                            ? 'border-[#111111] bg-[#F5F5F4] shadow-[0_2px_8px_rgba(17,17,17,0.06)]'
+                                                            : 'border-[#DCD9D2] bg-[#F5F5F4]/60 opacity-75 hover:border-[#111111]/50 hover:bg-[#F5F5F4] hover:opacity-100'
+                                                    }`}
+                                                >
+                                                    <div className="h-8 w-8 shrink-0 overflow-hidden bg-[#EAE8E3]/70">
+                                                        {thumbSrc && (
+                                                            <StudioAssetImage
+                                                                src={thumbSrc}
+                                                                alt=""
+                                                                className="h-full w-full p-0.5 transition-transform duration-300 group-hover:scale-105"
+                                                            />
+                                                        )}
+                                                    </div>
+                                                    <span
+                                                        className={`font-mono text-[10px] tracking-[0.16em] ${
+                                                            isActive ? 'font-semibold text-[#111111]' : 'text-[#111111]/60'
+                                                        }`}
+                                                    >
+                                                        {padIndex(idx + 1)}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
                     </div>
 
                     <div className="flex flex-col justify-between overflow-y-auto bg-[#F8F8F6] p-6 sm:p-8 lg:col-span-6">

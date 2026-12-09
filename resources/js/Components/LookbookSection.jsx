@@ -260,7 +260,10 @@ export default function LookbookSection({ looks = [] }) {
     };
 
     return (
-        <section id="lookbook" className="overflow-x-clip border-b border-[#E5E5E5] bg-[#F5F5F4]">
+        <section
+            id="lookbook"
+            className="scroll-mt-20 overflow-x-clip border-b border-[#E5E5E5] bg-[#F5F5F4] pt-4 md:pt-6"
+        >
             <div className="grid w-full grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px]">
                 {/* Left Editorial Stage */}
                 <div className="relative flex flex-col justify-between bg-[#F5F5F4] py-6 md:py-8 min-h-[680px] lg:min-h-[780px] xl:min-h-[840px] overflow-x-clip">
@@ -469,6 +472,22 @@ export default function LookbookSection({ looks = [] }) {
                                 })}
                             </div>
 
+                            {/* Active Look Caption */}
+                            <div
+                                className="px-6 pb-4 pt-2 text-center md:px-10"
+                                aria-live="polite"
+                                aria-atomic="true"
+                            >
+                                <h2 className="font-[family-name:var(--font-display)] text-sm md:text-base font-semibold uppercase tracking-[0.22em] text-[#111111]">
+                                    {activeLook.title}
+                                </h2>
+                                {activeLook.subtitle && (
+                                    <p className="mt-1 text-xs text-[#7A7873] max-w-md mx-auto leading-relaxed">
+                                        {activeLook.subtitle}
+                                    </p>
+                                )}
+                            </div>
+
                             {/* Bottom Numbered Navigation */}
                             <div className="mx-6 md:mx-10 flex flex-wrap items-center justify-between gap-4 border-t border-[#E5E5E5] pt-3">
                                 <div className="flex items-center gap-1.5 sm:gap-2">
@@ -488,9 +507,6 @@ export default function LookbookSection({ looks = [] }) {
                                             </button>
                                         );
                                     })}
-                                    <span className="ml-3 text-xs text-[#7A7873]">
-                                        {activeLook.title}
-                                    </span>
                                 </div>
 
                                 <button
@@ -630,17 +646,19 @@ export default function LookbookSection({ looks = [] }) {
                                 const isBusy = submittingItemId === lookItem.id;
                                 const canAdd = chosenVariant && chosenVariant.is_available && chosenVariant.stock > 0;
                                 const currentPrice = chosenVariant?.price_override_idr ?? product.price_idr;
+                                const specIndex = specProducts.findIndex((specProduct) => specProduct.id === product.id);
 
                                 return (
                                     <div
                                         key={`${panelAnimationKey}-${lookItem.id}`}
+                                        onClick={() => openSpecModal(specIndex >= 0 ? specIndex : itemIndex)}
                                         onMouseEnter={() => setHighlightedProductId(product.id)}
                                         onMouseLeave={() => setHighlightedProductId(null)}
                                         style={{
                                             animationDelay: `${itemIndex * 55}ms`,
                                             transitionTimingFunction: PANEL_EASE,
                                         }}
-                                        className={`lookbook-panel-item group relative flex gap-4 overflow-hidden px-6 py-4 transition-[background-color,transform] duration-300 motion-reduce:transform-none ${
+                                        className={`lookbook-panel-item group relative flex cursor-pointer gap-4 overflow-hidden px-6 py-4 transition-[background-color,transform] duration-300 motion-reduce:transform-none ${
                                             isHighlighted
                                                 ? 'translate-x-px bg-[#E8E6DF]'
                                                 : 'bg-[#FFFFFF] hover:translate-x-px hover:bg-[#E8E6DF]'
@@ -691,10 +709,14 @@ export default function LookbookSection({ looks = [] }) {
                                                 </p>
                                             </div>
 
-                                            <div className="mt-2.5 flex items-center justify-between gap-2">
+                                            <div
+                                                className="mt-2.5 flex items-center justify-between gap-2"
+                                                onClick={(e) => e.stopPropagation()}
+                                            >
                                                 <select
                                                     aria-label={`Select size for ${product.name}`}
                                                     value={chosenVariant?.id ?? ''}
+                                                    onClick={(e) => e.stopPropagation()}
                                                     onChange={(e) =>
                                                         setSelectedVariants((prev) => ({
                                                             ...prev,
@@ -725,7 +747,10 @@ export default function LookbookSection({ looks = [] }) {
                                                             ? `Adding ${product.name} to bag`
                                                             : `Add ${product.name} to bag`
                                                     }
-                                                    onClick={() => handleAddSingleItem(lookItem)}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handleAddSingleItem(lookItem);
+                                                    }}
                                                     style={{ transitionTimingFunction: PANEL_EASE }}
                                                     className="group inline-flex items-center gap-1 border border-[#DCDAD5] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider text-[#111111] transition-[background-color,border-color,color,transform,opacity] duration-200 hover:border-[#111111] hover:bg-[#111111] hover:text-[#FFFFFF] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[#DCDAD5] disabled:hover:bg-[#FFFFFF] disabled:hover:text-[#111111] disabled:active:scale-100 motion-reduce:transform-none motion-reduce:transition-none"
                                                 >
@@ -783,6 +808,8 @@ export default function LookbookSection({ looks = [] }) {
                 items={specProducts}
                 initialIndex={specModalIndex}
                 contextLabel={`LOOK ${activeLook.code} — ${t.specModal.lookContextSuffix}`}
+                closeOnBackdrop={false}
+                closeOnEscape={false}
             />
         </section>
     );

@@ -18,13 +18,35 @@ const CartContext = createContext({
     addItem: () => {},
     addLook: () => {},
     updateQuantity: () => {},
+    updateItemSize: () => {},
     removeItem: () => {},
     buildWhatsAppCheckoutUrl: () => '#',
 });
 
 export function CartProvider({ children }) {
     const { bag } = usePage().props;
-    const items = bag?.items ?? [];
+    const items = useMemo(() => {
+        const rawItems = bag?.items ?? [];
+
+        return rawItems.map((item) => {
+            const variants = Array.isArray(item.available_variants) ? item.available_variants : [];
+            const inStockVariants = variants.filter(
+                (variant) => variant.is_available !== false && Number(variant.stock) > 0,
+            );
+            const availableSizes = inStockVariants.length
+                ? inStockVariants.map((variant) => variant.size_label)
+                : [item.size_label].filter(Boolean);
+
+            return {
+                ...item,
+                sizes: Array.isArray(item.sizes) && item.sizes.length ? item.sizes : availableSizes,
+                availableSizes:
+                    Array.isArray(item.availableSizes) && item.availableSizes.length
+                        ? item.availableSizes
+                        : availableSizes,
+            };
+        });
+    }, [bag?.items]);
     const count = bag?.count ?? 0;
     const subtotalIdr = useMemo(() => {
         if (typeof bag?.subtotal_idr === 'number') {
@@ -131,6 +153,48 @@ export function CartProvider({ children }) {
         [removeItem],
     );
 
+    const updateItemSize = useCallback(
+        (itemKeyOrId, oldSize, newSize) => {
+            if (!itemKeyOrId || !newSize || newSize === oldSize) {
+                return;
+            }
+
+            const item = items.find(
+                (candidate) =>
+                    String(candidate.key) === String(itemKeyOrId) ||
+                    String(candidate.product_variant_id) === String(itemKeyOrId),
+            );
+
+            if (!item || item.size_label === newSize) {
+                return;
+            }
+
+            const variants = Array.isArray(item.available_variants) ? item.available_variants : [];
+            const targetVariant = variants.find(
+                (variant) =>
+                    variant.size_label === newSize &&
+                    variant.is_available !== false &&
+                    Number(variant.stock) > 0,
+            );
+
+            if (!targetVariant) {
+                return;
+            }
+
+            setPendingKey(item.key);
+            router.patch(
+                `/bag/items/${item.key}`,
+                { product_variant_id: targetVariant.id },
+                {
+                    preserveScroll: true,
+                    preserveState: true,
+                    onFinish: () => setPendingKey(null),
+                },
+            );
+        },
+        [items],
+    );
+
     const buildWhatsAppCheckoutUrl = useCallback(
         (whatsappNumber = DEFAULT_WHATSAPP_NUMBER) => {
             if (!items.length) {
@@ -174,6 +238,7 @@ export function CartProvider({ children }) {
             addItem,
             addLook,
             updateQuantity,
+            updateItemSize,
             removeItem,
             buildWhatsAppCheckoutUrl,
         }),
@@ -189,6 +254,7 @@ export function CartProvider({ children }) {
             addItem,
             addLook,
             updateQuantity,
+            updateItemSize,
             removeItem,
             buildWhatsAppCheckoutUrl,
         ],

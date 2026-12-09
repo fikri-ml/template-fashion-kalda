@@ -8,7 +8,10 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
             name: settings['brand.name'] ?? 'KALDA',
             tagline: settings['brand.tagline'] ?? '',
             about_title: settings['brand.about_title'] ?? 'About',
+            about_eyebrow: settings['brand.about_eyebrow'] ?? '',
+            about_heading: settings['brand.about_heading'] ?? settings['brand.about_title'] ?? '',
             about_body: settings['brand.about_body'] ?? '',
+            about_secondary_body: settings['brand.about_secondary_body'] ?? '',
             about_bullets: settings['brand.about_bullets'] ?? [],
             location_label: settings['brand.location_label'] ?? '',
             copyright_text: settings['brand.copyright_text'] ?? '',
@@ -144,12 +147,41 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
                                 className="field-input"
                             />
                         </div>
+                        <div className="min-w-0">
+                            <label className="field-label">About eyebrow</label>
+                            <input
+                                type="text"
+                                value={data.brand.about_eyebrow}
+                                onChange={(e) => updateGroup('brand', 'about_eyebrow', e.target.value)}
+                                className="field-input"
+                                placeholder="TENTANG STUDIO"
+                            />
+                        </div>
+                        <div className="min-w-0">
+                            <label className="field-label">About heading</label>
+                            <input
+                                type="text"
+                                value={data.brand.about_heading}
+                                onChange={(e) => updateGroup('brand', 'about_heading', e.target.value)}
+                                className="field-input"
+                                placeholder="Tentang KALDA"
+                            />
+                        </div>
                         <div className="min-w-0 sm:col-span-2">
                             <label className="field-label">About body</label>
                             <textarea
                                 rows={3}
                                 value={data.brand.about_body}
                                 onChange={(e) => updateGroup('brand', 'about_body', e.target.value)}
+                                className="field-input resize-y"
+                            />
+                        </div>
+                        <div className="min-w-0 sm:col-span-2">
+                            <label className="field-label">About secondary body</label>
+                            <textarea
+                                rows={3}
+                                value={data.brand.about_secondary_body}
+                                onChange={(e) => updateGroup('brand', 'about_secondary_body', e.target.value)}
                                 className="field-input resize-y"
                             />
                         </div>

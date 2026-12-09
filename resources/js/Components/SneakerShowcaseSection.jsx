@@ -18,9 +18,12 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
     const [specModalOpen, setSpecModalOpen] = useState(false);
     const sizePromptTimerRef = useRef(null);
     const dragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, hasDragged: false });
+    const detailDragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, hasDragged: false });
     const suppressClickRef = useRef(false);
     const [dragDelta, setDragDelta] = useState(0);
     const [isDragging, setIsDragging] = useState(false);
+    const [detailDragDelta, setDetailDragDelta] = useState(0);
+    const [isDetailDragging, setIsDetailDragging] = useState(false);
 
     useEffect(() => {
         if (!sneakers.length) {
@@ -55,7 +58,6 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
     const gallery = activeSneaker.gallery_images?.length
         ? activeSneaker.gallery_images
         : [activeSneaker.primary_image];
-    const activeImage = gallery[activeImageIndex] ?? gallery[0];
     const variants = activeSneaker.variants ?? [];
     const selectedVariantId = selectedVariantByProduct[activeSneaker.id] ?? null;
     const selectedVariant = variants.find((v) => v.id === selectedVariantId) ?? null;
@@ -66,6 +68,91 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
         const clamped = (nextIndex + total) % total;
         setActiveIndex(clamped);
         setActiveImageIndex(0);
+    };
+
+    const switchGalleryImage = (step) => {
+        if (gallery.length <= 1) {
+            return;
+        }
+
+        setActiveImageIndex((current) => (current + step + gallery.length) % gallery.length);
+    };
+
+    const handleDetailPointerDown = (e) => {
+        if (gallery.length <= 1) {
+            return;
+        }
+        if (e.pointerType === 'mouse' && e.button !== 0) {
+            return;
+        }
+
+        detailDragRef.current = {
+            active: true,
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            hasDragged: false,
+        };
+        setDetailDragDelta(0);
+    };
+
+    const handleDetailPointerMove = (e) => {
+        const drag = detailDragRef.current;
+        if (!drag.active || drag.pointerId !== e.pointerId) {
+            return;
+        }
+
+        const dx = e.clientX - drag.startX;
+        const dy = e.clientY - drag.startY;
+
+        if (!drag.hasDragged) {
+            if (Math.abs(dx) <= 6 || Math.abs(dx) < Math.abs(dy)) {
+                return;
+            }
+
+            drag.hasDragged = true;
+            setIsDetailDragging(true);
+            try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+                // Ignore if pointer capture is unavailable
+            }
+        }
+
+        setDetailDragDelta(dx);
+    };
+
+    const handleDetailPointerEnd = (e) => {
+        const drag = detailDragRef.current;
+        if (!drag.active || drag.pointerId !== e.pointerId) {
+            return;
+        }
+
+        const dx = e.clientX - drag.startX;
+        const wasDragged = drag.hasDragged;
+        drag.active = false;
+        drag.pointerId = null;
+
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+            try {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+            } catch {
+                // Ignore
+            }
+        }
+
+        setIsDetailDragging(false);
+        setDetailDragDelta(0);
+
+        if (!wasDragged || e.type === 'pointercancel') {
+            return;
+        }
+
+        if (dx <= -40) {
+            switchGalleryImage(1);
+        } else if (dx >= 40) {
+            switchGalleryImage(-1);
+        }
     };
 
     const handleRunwayPointerDown = (e) => {
@@ -523,12 +610,40 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                     <div className="mx-auto max-w-[1440px] px-6 md:px-10 grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-10 lg:gap-14 items-start">
                         {/* Left: Hero Image + 4 Angle Thumbnails + Bottom Nav */}
                         <div>
-                            <div className="aspect-[3/2] w-full bg-[#F5F5F4] border border-[#E5E5E5] flex items-center justify-center overflow-hidden">
-                                <StudioAssetImage
-                                    src={activeImage}
-                                    alt={`${activeSneaker.name} angle ${activeImageIndex + 1}`}
-                                    className="h-full w-full p-4 md:p-8"
-                                />
+                            <div
+                                onPointerDown={handleDetailPointerDown}
+                                onPointerMove={handleDetailPointerMove}
+                                onPointerUp={handleDetailPointerEnd}
+                                onPointerCancel={handleDetailPointerEnd}
+                                onPointerLeave={handleDetailPointerEnd}
+                                className={`aspect-[3/2] w-full bg-[#F5F5F4] border border-[#E5E5E5] overflow-hidden select-none touch-pan-y ${
+                                    gallery.length > 1 ? 'cursor-grab active:cursor-grabbing' : ''
+                                } ${isDetailDragging ? 'cursor-grabbing' : ''}`}
+                            >
+                                <div
+                                    className="flex h-full w-full"
+                                    style={{
+                                        transform: `translate3d(${detailDragDelta}px, 0, 0) translateX(${-activeImageIndex * 100}%)`,
+                                        transition: isDetailDragging
+                                            ? 'none'
+                                            : 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)',
+                                    }}
+                                >
+                                    {gallery.map((imgSrc, idx) => (
+                                        <div
+                                            key={`${activeSneaker.id}-slide-${idx}`}
+                                            className="flex h-full w-full shrink-0 items-center justify-center"
+                                            aria-hidden={idx !== activeImageIndex}
+                                        >
+                                            <StudioAssetImage
+                                                src={imgSrc}
+                                                alt={`${activeSneaker.name} angle ${idx + 1}`}
+                                                draggable={false}
+                                                className="h-full w-full p-4 md:p-8"
+                                            />
+                                        </div>
+                                    ))}
+                                </div>
                             </div>
 
                             <div className="mt-4 flex flex-wrap items-center justify-between gap-4">

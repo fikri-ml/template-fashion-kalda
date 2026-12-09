@@ -24,6 +24,8 @@ const emptyProduct = () => ({
     primary_image_file: null,
     gallery_images_text: '/images/kalda/products/sneaker-01-side.svg',
     gallery_image_files: [],
+    gallery_media_paths: [],
+    removed_gallery_images: [],
     is_featured_sneaker: false,
     is_active: true,
     sort_order: 0,
@@ -52,7 +54,7 @@ export default function Products({ products = [], filters = {} }) {
     const totalCount = Array.isArray(products) ? products.length : (products?.total ?? productRows.length);
     const [editingId, setEditingId] = useState(null);
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-    const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
+    const [mediaPickerTarget, setMediaPickerTarget] = useState(null); // 'primary' | 'gallery' | null
     const [primaryPreview, setPrimaryPreview] = useState(null);
     const [galleryPreviews, setGalleryPreviews] = useState([]);
     const [removeBgEnabled, setRemoveBgEnabled] = useState(true);
@@ -87,6 +89,13 @@ export default function Products({ products = [], filters = {} }) {
         clearErrors();
         reset();
         setData(emptyProduct());
+        setGalleryPreviews([]);
+        setPrimaryPreview(null);
+        setImageProcessing({ active: false, label: '', progress: 0, error: '' });
+        setRemoveBgEnabled(true);
+        setConvertSvgEnabled(false);
+        if (primaryFileInputRef.current) primaryFileInputRef.current.value = '';
+        if (galleryFileInputRef.current) galleryFileInputRef.current.value = '';
     };
 
     const openCreateModal = () => {
@@ -103,6 +112,7 @@ export default function Products({ products = [], filters = {} }) {
     const startEdit = (product) => {
         clearErrors();
         setEditingId(product.id);
+        const existingGallery = (product.gallery_images ?? [product.primary_image]).filter(Boolean);
         setData({
             id: product.id,
             sku: product.sku,
@@ -114,8 +124,10 @@ export default function Products({ products = [], filters = {} }) {
             price_idr: product.price_idr,
             primary_image: product.primary_image,
             primary_image_file: null,
-            gallery_images_text: (product.gallery_images ?? [product.primary_image]).join('\n'),
+            gallery_images_text: existingGallery.join('\n'),
             gallery_image_files: [],
+            gallery_media_paths: [],
+            removed_gallery_images: [],
             is_featured_sneaker: Boolean(product.is_featured_sneaker),
             is_active: Boolean(product.is_active),
             sort_order: product.sort_order ?? 0,
@@ -137,12 +149,20 @@ export default function Products({ products = [], filters = {} }) {
                 .split('\n')
                 .map((s) => s.trim())
                 .filter(Boolean);
-            const { gallery_images_text, ...rest } = current;
+            const galleryMediaPaths = (current.gallery_media_paths || [])
+                .map((s) => String(s).trim())
+                .filter(Boolean);
+            const removedGalleryImages = (current.removed_gallery_images || [])
+                .map((s) => String(s).trim())
+                .filter(Boolean);
+            const { gallery_images_text, gallery_existing_paths, ...rest } = current;
 
             return {
                 ...rest,
                 ...(editingId ? { _method: 'PUT' } : {}),
                 gallery_images: gallery.length ? gallery : [current.primary_image],
+                gallery_media_paths: galleryMediaPaths,
+                removed_gallery_images: removedGalleryImages,
             };
         });
 
@@ -239,8 +259,11 @@ export default function Products({ products = [], filters = {} }) {
             return;
         }
 
+        const existing = Array.isArray(data.gallery_image_files) ? data.gallery_image_files : [];
+
         if (!removeBgEnabled && !convertSvgEnabled) {
-            setData('gallery_image_files', rawFiles);
+            setData('gallery_image_files', [...existing, ...rawFiles]);
+            if (galleryFileInputRef.current) galleryFileInputRef.current.value = '';
             return;
         }
 
@@ -268,10 +291,12 @@ export default function Products({ products = [], filters = {} }) {
                 });
                 processedFiles.push(processed);
             }
-            setData('gallery_image_files', processedFiles);
+            const merged = [...existing, ...processedFiles];
+            setData('gallery_image_files', merged);
+            if (galleryFileInputRef.current) galleryFileInputRef.current.value = '';
             setImageProcessing({
                 active: false,
-                label: `${processedFiles.length} gambar galeri siap`,
+                label: `${processedFiles.length} gambar galeri siap ditambahkan`,
                 progress: 100,
                 error: '',
             });
@@ -279,14 +304,13 @@ export default function Products({ products = [], filters = {} }) {
             if (galleryFileInputRef.current) {
                 galleryFileInputRef.current.value = '';
             }
-            setData('gallery_image_files', []);
             setImageProcessing({
                 active: false,
                 label: '',
                 progress: 0,
                 error:
                     (err?.message ? `${err.message} ` : '') +
-                    'Gagal menghapus background galeri di browser. Silakan coba lagi atau nonaktifkan "Hapus Background".',
+                    'Gagal memproses gambar galeri. Silakan coba lagi atau nonaktifkan opsi pemrosesan.',
             });
         }
     };
@@ -306,6 +330,60 @@ export default function Products({ products = [], filters = {} }) {
         if (galleryFileInputRef.current) {
             galleryFileInputRef.current.value = '';
         }
+    };
+
+    const removeExistingGalleryPath = (path) => {
+        const nextGallery = (data.gallery_images_text || '')
+            .split('\n')
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .filter((p) => p !== path);
+        const removed = Array.isArray(data.removed_gallery_images) ? data.removed_gallery_images : [];
+        const nextRemoved = removed.includes(path) ? removed : [...removed, path];
+        setData((current) => ({
+            ...current,
+            gallery_images_text: nextGallery.join('\n'),
+            gallery_existing_paths: (current.gallery_existing_paths || []).filter((p) => p !== path),
+            gallery_media_paths: (current.gallery_media_paths || []).filter((p) => p !== path),
+            removed_gallery_images: nextRemoved,
+        }));
+    };
+
+    const removeNewGalleryFile = (index) => {
+        const next = (data.gallery_image_files || []).filter((_, i) => i !== index);
+        setData('gallery_image_files', next);
+        if (galleryFileInputRef.current) {
+            galleryFileInputRef.current.value = '';
+        }
+    };
+
+    const handleGalleryMediaSelect = (assets) => {
+        const picked = (Array.isArray(assets) ? assets : [assets])
+            .map((asset) => asset?.path)
+            .filter((path) => typeof path === 'string' && path.trim() !== '');
+
+        if (picked.length === 0) {
+            return;
+        }
+
+        const existing = (data.gallery_images_text || '')
+            .split('\n')
+            .map((s) => s.trim())
+            .filter(Boolean);
+        const merged = Array.from(new Set([...existing, ...picked]));
+        const currentMedia = Array.isArray(data.gallery_media_paths) ? data.gallery_media_paths : [];
+        const mergedMedia = Array.from(new Set([...currentMedia, ...picked]));
+        const removed = (Array.isArray(data.removed_gallery_images) ? data.removed_gallery_images : []).filter(
+            (path) => !picked.includes(path),
+        );
+
+        setData((current) => ({
+            ...current,
+            gallery_images_text: merged.join('\n'),
+            gallery_existing_paths: merged,
+            gallery_media_paths: mergedMedia,
+            removed_gallery_images: removed,
+        }));
     };
 
     const galleryPaths = data.gallery_images_text
@@ -629,7 +707,7 @@ export default function Products({ products = [], filters = {} }) {
                                         />
                                         <button
                                             type="button"
-                                            onClick={() => setMediaPickerOpen(true)}
+                                            onClick={() => setMediaPickerTarget('primary')}
                                             className="btn-secondary shrink-0 px-3 py-2 text-xs"
                                         >
                                             <FolderOpen className="h-3.5 w-3.5" />
@@ -730,16 +808,26 @@ export default function Products({ products = [], filters = {} }) {
                                 <label htmlFor="gallery_image_files" className="field-label">
                                     Upload additional gallery images
                                 </label>
-                                <input
-                                    id="gallery_image_files"
-                                    ref={galleryFileInputRef}
-                                    type="file"
-                                    multiple
-                                    accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,.svg"
-                                    onChange={handleGalleryFilesChange}
-                                    disabled={imageProcessing.active}
-                                    className="block w-full text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-[#2A2A2F] disabled:opacity-50"
-                                />
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <input
+                                        id="gallery_image_files"
+                                        ref={galleryFileInputRef}
+                                        type="file"
+                                        multiple
+                                        accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,.svg"
+                                        onChange={handleGalleryFilesChange}
+                                        disabled={imageProcessing.active}
+                                        className="block min-w-[220px] flex-1 text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-[#2A2A2F] disabled:opacity-50"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setMediaPickerTarget('gallery')}
+                                        className="inline-flex items-center gap-2 rounded-lg border border-black/20 bg-[#FFFFFF] px-3.5 py-2 text-xs font-medium text-[#111111] transition-colors hover:border-[#111111]"
+                                    >
+                                        <FolderOpen className="h-3.5 w-3.5" />
+                                        Choose from Media Library
+                                    </button>
+                                </div>
                                 {data.gallery_image_files.length > 0 && (
                                     <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted">
                                         <span>
@@ -768,20 +856,38 @@ export default function Products({ products = [], filters = {} }) {
                             {(galleryPaths.length > 0 || galleryPreviews.length > 0) && (
                                 <div className="mt-3 flex flex-wrap gap-2">
                                     {galleryPaths.map((path, index) => (
-                                        <ProductImage
-                                            key={`path-${path}-${index}`}
-                                            src={path}
-                                            alt={`Gallery image ${index + 1}`}
-                                            className="h-14 w-14 rounded-md border border-line bg-subtle object-contain p-0.5"
-                                        />
+                                        <div key={`path-${path}-${index}`} className="group relative">
+                                            <ProductImage
+                                                src={path}
+                                                alt={`Gallery image ${index + 1}`}
+                                                className="h-14 w-14 rounded-md border border-line bg-subtle object-contain p-0.5"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => removeExistingGalleryPath(path)}
+                                                aria-label={`Remove gallery image ${index + 1}`}
+                                                className="absolute -right-1.5 -top-1.5 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-[#111111] text-[#F5F5F4] transition-colors hover:bg-red-600"
+                                            >
+                                                <span aria-hidden="true" className="text-[11px] leading-none">×</span>
+                                            </button>
+                                        </div>
                                     ))}
                                     {galleryPreviews.map((previewUrl, index) => (
-                                        <ProductImage
-                                            key={`file-${previewUrl}`}
-                                            src={previewUrl}
-                                            alt={`New gallery image ${index + 1}`}
-                                            className="h-14 w-14 rounded-md border border-olive bg-subtle object-contain p-0.5"
-                                        />
+                                        <div key={`file-${previewUrl}-${index}`} className="group relative">
+                                            <ProductImage
+                                                src={previewUrl}
+                                                alt={`New gallery image ${index + 1}`}
+                                                className="h-14 w-14 rounded-md border border-ink/40 bg-canvas object-contain p-0.5"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => removeNewGalleryFile(index)}
+                                                aria-label={`Remove new gallery image ${index + 1}`}
+                                                className="absolute -right-1.5 -top-1.5 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-[#111111] text-[#F5F5F4] transition-colors hover:bg-red-600"
+                                            >
+                                                <span aria-hidden="true" className="text-[11px] leading-none">×</span>
+                                            </button>
+                                        </div>
                                     ))}
                                 </div>
                             )}
@@ -907,12 +1013,20 @@ export default function Products({ products = [], filters = {} }) {
             {!Array.isArray(products) && <AdminPagination paginator={products} />}
 
             <MediaPickerModal
-                open={mediaPickerOpen}
-                onClose={() => setMediaPickerOpen(false)}
+                open={mediaPickerTarget !== null}
+                onClose={() => setMediaPickerTarget(null)}
                 defaultFolder="products"
+                multiple={mediaPickerTarget === 'gallery'}
+                title={mediaPickerTarget === 'gallery' ? 'Select Gallery Images' : 'Media Library'}
+                confirmLabel="Add Selected"
                 onSelect={(asset) => {
-                    clearPrimaryFile();
-                    setData('primary_image', asset.path);
+                    if (mediaPickerTarget === 'primary') {
+                        clearPrimaryFile();
+                        setData('primary_image', asset.path);
+                    }
+                }}
+                onSelectMany={(assets) => {
+                    handleGalleryMediaSelect(assets);
                 }}
             />
         </AdminLayout>

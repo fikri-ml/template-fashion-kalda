@@ -44,6 +44,10 @@ class AdminCmsAndPaginationTest extends TestCase
             'brand' => [
                 'name' => 'KALDA ARCHIVE',
                 'tagline' => 'Curated Studio Releases',
+                'about_eyebrow' => 'TENTANG STUDIO',
+                'about_heading' => 'Tentang KALDA Archive',
+                'about_body' => 'KALDA Archive adalah ruang kurasi sepatu kontemporer di Jakarta.',
+                'about_secondary_body' => 'Setiap rilisan melewati proses autentikasi dan pengarsipan studio.',
             ],
             'contact' => [
                 'whatsapp_number' => '6281122334455',
@@ -61,6 +65,10 @@ class AdminCmsAndPaginationTest extends TestCase
             ->assertStatus(200)
             ->assertInertia(fn (Assert $page) => $page
                 ->where('siteSettings.brand.name', 'KALDA ARCHIVE')
+                ->where('siteSettings.brand.about_eyebrow', 'TENTANG STUDIO')
+                ->where('siteSettings.brand.about_heading', 'Tentang KALDA Archive')
+                ->where('siteSettings.brand.about_body', 'KALDA Archive adalah ruang kurasi sepatu kontemporer di Jakarta.')
+                ->where('siteSettings.brand.about_secondary_body', 'Setiap rilisan melewati proses autentikasi dan pengarsipan studio.')
                 ->where('siteSettings.contact.email', 'concierge@kalda.id')
             );
 
@@ -204,6 +212,7 @@ class AdminCmsAndPaginationTest extends TestCase
                 ->component('Admin/Looks')
                 ->has('looks.data', 1)
                 ->where('looks.data.0.code', '01')
+                ->where('products.0.category', 'footwear')
             );
 
         // Look endpoint rejects mismatched default_variant_id

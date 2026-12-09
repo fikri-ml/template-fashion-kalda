@@ -118,4 +118,38 @@ class StorefrontAndBagTest extends TestCase
             ->has('bag.items', 0)
         );
     }
+
+    public function test_bag_size_change_merges_quantity_when_target_size_already_exists(): void
+    {
+        $this->seed();
+
+        $sneaker = Product::where('is_featured_sneaker', true)->firstOrFail();
+        $variants = $sneaker->variants()->where('stock', '>=', 3)->take(2)->get();
+        $this->assertCount(2, $variants);
+
+        $targetVariant = $variants[0];
+        $sourceVariant = $variants[1];
+
+        $this->post('/bag/items', [
+            'product_variant_id' => $targetVariant->id,
+            'quantity' => 2,
+        ])->assertRedirect();
+
+        $this->post('/bag/items', [
+            'product_variant_id' => $sourceVariant->id,
+            'quantity' => 1,
+        ])->assertRedirect();
+
+        $this->patch("/bag/items/{$sourceVariant->id}", [
+            'product_variant_id' => $targetVariant->id,
+        ])->assertRedirect();
+
+        $this->get('/')->assertInertia(fn (Assert $page) => $page
+            ->where('bag.count', 3)
+            ->has('bag.items', 1)
+            ->where('bag.items.0.product_variant_id', $targetVariant->id)
+            ->where('bag.items.0.size_label', $targetVariant->size_label)
+            ->where('bag.items.0.quantity', 3)
+        );
+    }
 }

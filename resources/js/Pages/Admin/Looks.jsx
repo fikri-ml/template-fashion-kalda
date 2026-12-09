@@ -1,14 +1,114 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { FolderOpen, Images, Plus, Trash2 } from 'lucide-react';
+import { FolderOpen, Images, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import AdminFilterBar from '../../Components/AdminFilterBar';
 import AdminModal from '../../Components/AdminModal';
 import AdminPagination from '../../Components/AdminPagination';
+import AdminProductPicker from '../../Components/AdminProductPicker';
 import MediaPickerModal from '../../Components/MediaPickerModal';
 import ProductImage from '../../Components/ProductImage';
 import AdminLayout from '../../Layouts/AdminLayout';
 import { titleCase } from '../../utils/formatText';
 import { processUploadedImage } from '../../utils/imageProcessor';
+
+const PIN_AUTO_COORDINATES = {
+    headwear: { x: 50, y: 12 },
+    outerwear: { x: 44, y: 34 },
+    tops: { x: 53, y: 38 },
+    bags: { x: 38, y: 52 },
+    bottoms: { x: 47, y: 64 },
+    footwear: { x: 46, y: 88 },
+};
+
+const PIN_CATEGORY_KEYWORDS = [
+    ['headwear', ['headwear', 'hats', 'hat', 'caps', 'cap', 'beanie', 'beret']],
+    ['outerwear', ['outerwear', 'jackets', 'jacket', 'blazers', 'blazer', 'coat', 'trench', 'parka']],
+    ['tops', ['tops', 'top', 'knitwear', 'knit', 'shirts', 'shirt', 'hoodies', 'hoodie', 'sweaters', 'sweater', 'tee']],
+    ['bags', ['bags', 'bag', 'accessories', 'accessory', 'tote', 'belt', 'scarf']],
+    ['bottoms', ['bottoms', 'bottom', 'trousers', 'trouser', 'pants', 'pant', 'denim', 'jeans', 'chinos', 'chino', 'shorts']],
+    ['footwear', ['footwear', 'sneakers', 'sneaker', 'shoes', 'shoe', 'boots', 'boot', 'loafers', 'loafer', 'sandals', 'sandal']],
+];
+
+const PIN_SIMILAR_ANCHORS = {
+    outerwear: ['outerwear', 'tops'],
+    tops: ['outerwear', 'tops'],
+};
+
+const PIN_DUPLICATE_OFFSETS = [
+    { x: 5, y: 5 },
+    { x: -5, y: -5 },
+    { x: 5, y: -5 },
+    { x: -5, y: 5 },
+];
+
+const clampPin = (value) => Math.min(100, Math.max(0, value));
+
+const resolvePinAnchor = (product) => {
+    const category = String(product?.category ?? '').trim().toLowerCase();
+    const descriptor = [category, product?.eyebrow, product?.name]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+    const categoryRule = PIN_CATEGORY_KEYWORDS.find(([, keywords]) =>
+        keywords.some((keyword) => category.includes(keyword)),
+    );
+
+    if (categoryRule) {
+        return categoryRule[0];
+    }
+
+    const descriptorRule = PIN_CATEGORY_KEYWORDS.find(([, keywords]) =>
+        keywords.some((keyword) => descriptor.includes(keyword)),
+    );
+
+    return descriptorRule?.[0] ?? 'fallback';
+};
+
+/**
+ * Picks a pin position from the product category, then nudges it when a similar
+ * category (or the same category) already exists earlier in the look.
+ */
+const getAutoPinCoordinates = (product, index, existingItems = [], productCatalog = []) => {
+    const anchor = resolvePinAnchor(product);
+    const base =
+        anchor === 'fallback'
+            ? {
+                  x: index % 2 === 0 ? 46 : 54,
+                  y: Math.min(25 + index * 16, 85),
+              }
+            : PIN_AUTO_COORDINATES[anchor];
+
+    const similarAnchors = PIN_SIMILAR_ANCHORS[anchor] ?? [anchor];
+    const priorItems = existingItems.slice(0, index);
+    const similarCount = priorItems.filter((item) => {
+        const priorProduct = productCatalog.find(
+            (candidate) => Number(candidate.id) === Number(item.product_id),
+        );
+
+        return similarAnchors.includes(resolvePinAnchor(priorProduct));
+    }).length;
+
+    const offset =
+        similarCount > 0
+            ? PIN_DUPLICATE_OFFSETS[(similarCount - 1) % PIN_DUPLICATE_OFFSETS.length]
+            : { x: 0, y: 0 };
+
+    let x = clampPin(base.x + offset.x);
+    let y = clampPin(base.y + offset.y);
+
+    let attempts = 0;
+    while (
+        attempts < 8 &&
+        priorItems.some((item) => Number(item.pin_x) === x && Number(item.pin_y) === y)
+    ) {
+        x = clampPin(x + 5);
+        y = clampPin(y + (attempts % 2 === 0 ? 5 : -5));
+        attempts += 1;
+    }
+
+    return { pin_x: x, pin_y: y };
+};
 
 const emptyLook = (products) => {
     const firstProduct = products[0];
@@ -26,8 +126,7 @@ const emptyLook = (products) => {
                   {
                       product_id: firstProduct.id,
                       default_variant_id: firstProduct.variants?.[0]?.id ?? '',
-                      pin_x: 50,
-                      pin_y: 40,
+                      ...getAutoPinCoordinates(firstProduct, 0, [], products),
                       sort_order: 1,
                   },
               ]
@@ -201,16 +300,30 @@ export default function Looks({ looks = [], products = [], filters = {} }) {
         if (!firstProduct) {
             return;
         }
+        const nextIndex = data.items.length;
         setData('items', [
             ...data.items,
             {
                 product_id: firstProduct.id,
                 default_variant_id: firstProduct.variants?.[0]?.id ?? '',
-                pin_x: 50,
-                pin_y: 50,
-                sort_order: data.items.length + 1,
+                ...getAutoPinCoordinates(firstProduct, nextIndex, data.items, products),
+                sort_order: nextIndex + 1,
             },
         ]);
+    };
+
+    const autoArrangePins = () => {
+        const arranged = [];
+
+        data.items.forEach((item, index) => {
+            const product = products.find((candidate) => Number(candidate.id) === Number(item.product_id));
+            arranged.push({
+                ...item,
+                ...getAutoPinCoordinates(product, index, arranged, products),
+            });
+        });
+
+        setData('items', arranged);
     };
 
     const updateItemRow = (idx, field, value) => {
@@ -224,6 +337,7 @@ export default function Looks({ looks = [], products = [], filters = {} }) {
                     ...item,
                     product_id: Number(value),
                     default_variant_id: prod?.variants?.[0]?.id ?? '',
+                    ...getAutoPinCoordinates(prod, idx, data.items, products),
                 };
             }
             return { ...item, [field]: value };
@@ -557,14 +671,26 @@ export default function Looks({ looks = [], products = [], filters = {} }) {
                                     Pin coordinates are percentages from the top-left of the look image.
                                 </p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={addItemRow}
-                                className="btn-secondary px-3 py-1.5 text-xs"
-                            >
-                                <Plus className="h-3.5 w-3.5" strokeWidth={1.8} />
-                                Add piece
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={autoArrangePins}
+                                    disabled={data.items.length === 0}
+                                    className="btn-secondary px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
+                                    title="Atur ulang semua pin berdasarkan kategori dan urutan piece"
+                                >
+                                    <Sparkles className="h-3.5 w-3.5" strokeWidth={1.8} />
+                                    Auto-Arrange Pins
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={addItemRow}
+                                    className="btn-secondary px-3 py-1.5 text-xs"
+                                >
+                                    <Plus className="h-3.5 w-3.5" strokeWidth={1.8} />
+                                    Add piece
+                                </button>
+                            </div>
                         </div>
 
                         <div className="mt-3 space-y-3">
@@ -578,28 +704,12 @@ export default function Looks({ looks = [], products = [], filters = {} }) {
                                         className="space-y-3 rounded-md border border-line bg-canvas/60 p-3"
                                     >
                                         <div className="flex flex-wrap items-end gap-2.5">
-                                            <div className="min-w-0 flex-1">
-                                                <label
-                                                    htmlFor={`product-${idx}`}
-                                                    className="mb-1 block text-[11px] text-muted"
-                                                >
-                                                    Product
-                                                </label>
-                                                <select
-                                                    id={`product-${idx}`}
-                                                    value={item.product_id}
-                                                    onChange={(e) =>
-                                                        updateItemRow(idx, 'product_id', Number(e.target.value))
-                                                    }
-                                                    className="field-input px-2.5 py-1.5 text-xs"
-                                                >
-                                                    {products.map((p) => (
-                                                        <option key={p.id} value={p.id}>
-                                                            {titleCase(p.name)}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                            </div>
+                                            <AdminProductPicker
+                                                id={`product-${idx}`}
+                                                products={products}
+                                                value={item.product_id}
+                                                onSelect={(product) => updateItemRow(idx, 'product_id', product.id)}
+                                            />
 
                                             <div className="w-28">
                                                 <label
