@@ -158,6 +158,15 @@
     }
 }
 
+@keyframes kalda-toast-progress {
+    from {
+        transform: scaleX(1);
+    }
+    to {
+        transform: scaleX(0);
+    }
+}
+
 .lookbook-panel-item {
     animation: lookbook-panel-item-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }

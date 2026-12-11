@@ -1,9 +1,13 @@
 import { Head, useForm } from '@inertiajs/react';
-import { Plus, Trash2 } from 'lucide-react';
+import { FolderOpen, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import MediaPickerModal from '../../Components/MediaPickerModal';
 import AdminLayout from '../../Layouts/AdminLayout';
 
 export default function Settings({ settings = {}, shippingOptions = [], paymentOptions = [] }) {
     const { data, setData, put, processing, errors } = useForm({
+        brand_logo: settings['brand_logo'] ?? '',
+        brand_logo_file: null,
         brand: {
             name: settings['brand.name'] ?? 'KALDA',
             tagline: settings['brand.tagline'] ?? '',
@@ -53,9 +57,60 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
         });
     };
 
+    const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
+    const [logoPreviewUrl, setLogoPreviewUrl] = useState('');
+    const logoInputRef = useRef(null);
+
+    useEffect(() => {
+        const file = data.brand_logo_file;
+
+        if (!(file instanceof File)) {
+            setLogoPreviewUrl('');
+
+            return undefined;
+        }
+
+        const objectUrl = URL.createObjectURL(file);
+        setLogoPreviewUrl(objectUrl);
+
+        return () => URL.revokeObjectURL(objectUrl);
+    }, [data.brand_logo_file]);
+
+    const logoPreviewSrc = logoPreviewUrl || data.brand_logo;
+    const brandInitial = (data.brand.name || 'K').trim().charAt(0).toUpperCase() || 'K';
+
+    const handleSelectLogoAsset = (asset) => {
+        setData('brand_logo', asset.path);
+        setData('brand_logo_file', null);
+
+        if (logoInputRef.current) {
+            logoInputRef.current.value = '';
+        }
+    };
+
+    const handleRemoveLogo = () => {
+        setData('brand_logo', '');
+        setData('brand_logo_file', null);
+
+        if (logoInputRef.current) {
+            logoInputRef.current.value = '';
+        }
+    };
+
     const handleSubmit = (e) => {
         e.preventDefault();
-        put('/admin/settings', { preserveScroll: true });
+        put('/admin/settings', {
+            preserveScroll: true,
+            forceFormData: data.brand_logo_file instanceof File,
+            onSuccess: (page) => {
+                setData('brand_logo', page?.props?.settings?.brand_logo ?? '');
+                setData('brand_logo_file', null);
+
+                if (logoInputRef.current) {
+                    logoInputRef.current.value = '';
+                }
+            },
+        });
     };
 
     const addShippingOption = () => {
@@ -137,6 +192,64 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
                                 onChange={(e) => updateGroup('brand', 'location_label', e.target.value)}
                                 className="field-input"
                             />
+                        </div>
+                        <div className="min-w-0 sm:col-span-2">
+                            <label className="field-label">Brand logo</label>
+                            <div className="flex flex-wrap items-center gap-4 rounded-md border border-line bg-canvas p-3.5">
+                                <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-white">
+                                    {logoPreviewSrc ? (
+                                        <img
+                                            src={logoPreviewSrc}
+                                            alt="Brand logo preview"
+                                            className="h-full w-full object-contain"
+                                        />
+                                    ) : (
+                                        <span className="font-[family-name:var(--font-display)] text-lg font-bold uppercase text-ink">
+                                            {brandInitial}
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="min-w-0 flex-1 space-y-2">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <input
+                                            ref={logoInputRef}
+                                            type="file"
+                                            accept="image/png,image/webp,image/svg+xml,image/jpeg"
+                                            onChange={(e) => setData('brand_logo_file', e.target.files?.[0] ?? null)}
+                                            className="block w-full max-w-xs text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-[#2A2A2F] disabled:opacity-50 sm:w-auto"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setMediaPickerOpen(true)}
+                                            className="btn-secondary px-3 py-2 text-xs"
+                                        >
+                                            <FolderOpen className="h-3.5 w-3.5" />
+                                            Media Library
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={handleRemoveLogo}
+                                            disabled={!logoPreviewSrc}
+                                            className="btn-secondary px-3 py-2 text-xs disabled:opacity-40"
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                            Hapus Logo
+                                        </button>
+                                    </div>
+                                    <p className="text-[11px] text-muted">
+                                        PNG, WEBP, SVG, or JPG up to 1 MB. Displayed inside the storefront navbar pill.
+                                    </p>
+                                    {logoPreviewSrc && (
+                                        <p className="truncate text-[11px] text-muted">
+                                            {data.brand_logo_file instanceof File
+                                                ? data.brand_logo_file.name
+                                                : data.brand_logo}
+                                        </p>
+                                    )}
+                                    {errors.brand_logo_file && <p className="field-error">{errors.brand_logo_file}</p>}
+                                    {errors.brand_logo && <p className="field-error">{errors.brand_logo}</p>}
+                                </div>
+                            </div>
                         </div>
                         <div className="min-w-0 sm:col-span-2">
                             <label className="field-label">Tagline</label>
@@ -419,6 +532,14 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
                     </button>
                 </div>
             </form>
+
+            <MediaPickerModal
+                open={mediaPickerOpen}
+                onClose={() => setMediaPickerOpen(false)}
+                defaultFolder="general"
+                title="Select brand logo"
+                onSelect={handleSelectLogoAsset}
+            />
         </AdminLayout>
     );
 }

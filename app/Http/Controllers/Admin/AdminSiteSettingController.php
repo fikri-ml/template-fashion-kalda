@@ -4,15 +4,20 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Services\CmsService;
+use App\Services\WebpImageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class AdminSiteSettingController extends Controller
 {
-    public function __construct(private readonly CmsService $cmsService) {}
+    public function __construct(
+        private readonly CmsService $cmsService,
+        private readonly WebpImageService $webpImageService,
+    ) {}
 
     public function index(): Response
     {
@@ -27,6 +32,8 @@ class AdminSiteSettingController extends Controller
     {
         $validated = $request->validate([
             'brand.name' => ['required', 'string', 'max:80'],
+            'brand_logo' => ['nullable', 'string', 'max:255'],
+            'brand_logo_file' => ['nullable', 'file', 'mimes:png,webp,svg,jpg,jpeg', 'max:1024'],
             'brand.tagline' => ['nullable', 'string', 'max:255'],
             'brand.about_title' => ['nullable', 'string', 'max:80'],
             'brand.about_eyebrow' => ['nullable', 'string', 'max:80'],
@@ -127,7 +134,44 @@ class AdminSiteSettingController extends Controller
             ], $validated['payment_options'], array_keys($validated['payment_options']))),
         ];
 
-        $this->cmsService->updateSettings($entries, $request->user()?->id);
+        $previousLogoPath = (string) ($this->cmsService->getAllSettings()['brand_logo'] ?? '');
+        $logoPath = array_key_exists('brand_logo', $validated)
+            ? trim((string) ($validated['brand_logo'] ?? ''))
+            : $previousLogoPath;
+
+        $storedLogoPaths = [];
+
+        try {
+            $logoFile = $validated['brand_logo_file'] ?? null;
+
+            if ($logoFile !== null) {
+                $asset = $this->webpImageService->uploadAsset(
+                    $logoFile,
+                    folder: 'general',
+                    altText: 'Brand logo',
+                    uploadedBy: $request->user()?->id,
+                );
+                $logoPath = $asset->path;
+                $storedLogoPaths[] = $asset->path;
+            }
+
+            $entries[] = [
+                'key' => 'brand_logo',
+                'group' => 'brand',
+                'type' => 'string',
+                'value' => $logoPath,
+            ];
+
+            $this->cmsService->updateSettings($entries, $request->user()?->id);
+        } catch (Throwable $exception) {
+            $this->webpImageService->deleteManyIfUnreferenced($storedLogoPaths);
+
+            throw $exception;
+        }
+
+        if ($previousLogoPath !== '' && $previousLogoPath !== $logoPath) {
+            $this->webpImageService->deleteIfUnreferenced($previousLogoPath);
+        }
 
         return back()->with('success', 'Site settings updated.');
     }

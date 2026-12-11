@@ -52,7 +52,9 @@ class AdminAuthController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->route('admin.products.index');
+        return redirect()
+            ->route('admin.products.index')
+            ->with('success', "Selamat datang kembali, {$request->user()->name}.");
     }
 
     public function logout(Request $request): RedirectResponse
@@ -61,7 +63,9 @@ class AdminAuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('admin.login');
+        return redirect()
+            ->route('admin.login')
+            ->with('success', 'Anda telah keluar dari dashboard.');
     }
 
     public function showForgotPassword(Request $request): Response|RedirectResponse

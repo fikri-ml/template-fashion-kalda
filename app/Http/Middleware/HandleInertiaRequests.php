@@ -5,11 +5,14 @@ namespace App\Http\Middleware;
 use App\Services\BagService;
 use App\Services\CmsService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
     protected $rootView = 'app';
+
+    private ?string $flashId = null;
 
     public function __construct(
         private readonly BagService $bagService,
@@ -54,9 +57,23 @@ class HandleInertiaRequests extends Middleware
             'siteSettings' => fn (): array => $this->cmsService->getStorefrontSitePayload(),
             'announcements' => fn () => $this->cmsService->getActiveAnnouncementBars(),
             'flash' => [
+                'id' => fn (): ?string => $this->resolveFlashId($request),
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
+                'warning' => fn () => $request->session()->get('warning'),
+                'info' => fn () => $request->session()->get('info'),
             ],
         ];
+    }
+
+    private function resolveFlashId(Request $request): ?string
+    {
+        foreach (['success', 'error', 'warning', 'info'] as $type) {
+            if ($request->session()->has($type)) {
+                return $this->flashId ??= (string) Str::uuid();
+            }
+        }
+
+        return null;
     }
 }

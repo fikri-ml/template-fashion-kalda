@@ -32,7 +32,9 @@ class AuthController extends Controller
         );
 
         if ($user->isAdmin()) {
-            return redirect()->route('admin.products.index');
+            return redirect()
+                ->route('admin.products.index')
+                ->with('success', "Selamat datang kembali, {$user->name}.");
         }
 
         return back()->with('success', "Selamat datang kembali, {$user->name}.");
@@ -76,6 +78,8 @@ class AuthController extends Controller
     {
         $this->authService->logout($request);
 
-        return redirect()->route('home');
+        return redirect()
+            ->route('home')
+            ->with('success', 'Anda telah keluar dari akun.');
     }
 }

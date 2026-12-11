@@ -1,10 +1,12 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
+import { useToast } from '../Contexts/ToastContext';
 import StorefrontLayout from '../Layouts/StorefrontLayout';
 import { formatIdr } from '../utils/formatIdr';
 
 export default function Checkout({ shippingOptions = [], paymentOptions = [] }) {
     const { bag, auth } = usePage().props;
+    const { toast } = useToast();
     const items = bag?.items ?? [];
     const subtotalIdr = bag?.subtotal_idr ?? 0;
 
@@ -39,7 +41,15 @@ export default function Checkout({ shippingOptions = [], paymentOptions = [] }) 
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        post('/checkout');
+        post('/checkout', {
+            onSuccess: () => {
+                toast({
+                    type: 'success',
+                    title: 'BERHASIL',
+                    message: 'Pesanan berhasil dibuat.',
+                });
+            },
+        });
     };
 
     return (

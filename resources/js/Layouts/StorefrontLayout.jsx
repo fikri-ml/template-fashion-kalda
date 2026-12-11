@@ -5,6 +5,7 @@ import CartDrawer from '../Components/CartDrawer';
 import SearchOverlay from '../Components/SearchOverlay';
 import { CartProvider, useCart } from '../Contexts/CartContext';
 import { LanguageProvider, useLanguage } from '../Contexts/LanguageContext';
+import { useFlashToasts, useToast } from '../Contexts/ToastContext';
 
 export function useBagDrawer() {
     return useCart();
@@ -70,11 +71,14 @@ export default function StorefrontLayout({ children, homeSections = [] }) {
 
 function StorefrontLayoutContent({ children, homeSections = [] }) {
     const pageProps = usePage().props;
-    const { auth, siteSettings } = pageProps;
+    const { auth, siteSettings, flash } = pageProps;
     const { url } = usePage();
     const user = auth?.user ?? null;
     const { count: bagCount, openCart } = useCart();
     const { lang, setLang, t } = useLanguage();
+    const { toast } = useToast();
+
+    useFlashToasts(flash);
 
     const brand = siteSettings?.brand ?? {};
     const contact = siteSettings?.contact ?? {};
@@ -95,6 +99,8 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
     const instagramHandle = instagramUrl.replace(/\/+$/, '').split('/').pop() || 'kalda.archive';
 
     const brandInitial = brandName.charAt(0).toUpperCase();
+    const brandLogo =
+        typeof siteSettings?.brand_logo === 'string' ? siteSettings.brand_logo.trim() : '';
     const locationLabel = (brand.location_label || '').trim() || 'Jakarta • Indonesia';
     const locationCode = buildLocationCode(brand.location_label);
     const aboutEyebrow = brand.about_eyebrow || t.about.eyebrow;
@@ -334,6 +340,11 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
             'noopener,noreferrer'
         );
         setWaMessage('');
+        toast({
+            type: 'info',
+            title: 'WHATSAPP',
+            message: 'Pesan Anda disiapkan di WhatsApp.',
+        });
     };
 
     const isRegisteringUser = data.role === 'customer' && authMode === 'register';
@@ -376,18 +387,28 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
                             aria-label={`${brandName} home`}
                             className="pointer-events-auto inline-flex items-center gap-3 rounded-full border border-black/15 bg-[#FFFFFF]/95 py-1.5 pl-2 pr-5 shadow-[0_8px_24px_rgba(17,17,17,0.06)] backdrop-blur-md transition-all hover:border-black/40"
                         >
-                            <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-[#111111] text-[#F5F5F4]">
-                                <span
-                                    aria-hidden="true"
-                                    className="absolute left-1.5 top-1.5 h-[1px] w-2.5 bg-[#5C6B52]"
-                                />
-                                <span className="font-[family-name:var(--font-display)] text-sm font-bold leading-none tracking-[0.12em]">
-                                    {brandInitial}
-                                </span>
-                                <span
-                                    aria-hidden="true"
-                                    className="absolute bottom-1.5 right-1.5 h-1 w-1 rounded-full bg-[#5C6B52]"
-                                />
+                            <span className="relative flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[#111111] text-[#F5F5F4]">
+                                {brandLogo ? (
+                                    <img
+                                        src={brandLogo}
+                                        alt={brandName}
+                                        className="h-full w-full object-contain"
+                                    />
+                                ) : (
+                                    <>
+                                        <span
+                                            aria-hidden="true"
+                                            className="absolute left-1.5 top-1.5 h-[1px] w-2.5 bg-[#5C6B52]"
+                                        />
+                                        <span className="font-[family-name:var(--font-display)] text-sm font-bold leading-none tracking-[0.12em]">
+                                            {brandInitial}
+                                        </span>
+                                        <span
+                                            aria-hidden="true"
+                                            className="absolute bottom-1.5 right-1.5 h-1 w-1 rounded-full bg-[#5C6B52]"
+                                        />
+                                    </>
+                                )}
                             </span>
                             <span className="font-[family-name:var(--font-display)] text-base font-bold uppercase tracking-[0.26em] text-[#111111] md:text-lg">
                                 {brandName}

@@ -10,9 +10,7 @@ use Illuminate\Http\Request;
 
 class BagController extends Controller
 {
-    public function __construct(private readonly BagService $bagService)
-    {
-    }
+    public function __construct(private readonly BagService $bagService) {}
 
     public function store(Request $request): RedirectResponse|JsonResponse
     {
@@ -31,7 +29,7 @@ class BagController extends Controller
             return response()->json(['bag' => $this->bagService->getBag($request)]);
         }
 
-        return back()->with('success', 'Added to bag.');
+        return back();
     }
 
     public function storeLook(Request $request, Look $look): RedirectResponse|JsonResponse
@@ -41,13 +39,13 @@ class BagController extends Controller
             'variants.*' => ['integer', 'exists:product_variants,id'],
         ]);
 
-        $added = $this->bagService->addLook($request, $look, $validated['variants'] ?? []);
+        $this->bagService->addLook($request, $look, $validated['variants'] ?? []);
 
         if ($request->wantsJson() && ! $request->header('X-Inertia')) {
             return response()->json(['bag' => $this->bagService->getBag($request)]);
         }
 
-        return back()->with('success', "Added {$added} pieces from Look {$look->code} to bag.");
+        return back();
     }
 
     public function update(Request $request, string $key): RedirectResponse|JsonResponse

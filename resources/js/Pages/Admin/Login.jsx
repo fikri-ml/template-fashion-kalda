@@ -1,9 +1,11 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
+import { useFlashToasts } from '../../Contexts/ToastContext';
 
 export default function Login() {
     const { flash } = usePage().props;
+    useFlashToasts(flash);
     const [showPassword, setShowPassword] = useState(false);
     const { data, setData, post, processing, errors } = useForm({
         email: '',
@@ -99,15 +101,6 @@ export default function Login() {
                                 <p className="mt-2 text-sm leading-relaxed text-black/50">
                                     Sign in to manage products, editorial looks, and orders.
                                 </p>
-
-                                {flash?.success && (
-                                    <div
-                                        className="mt-6 border border-[#5C6B52]/25 bg-[#5C6B52]/10 px-4 py-3 text-sm text-[#45523D]"
-                                        role="status"
-                                    >
-                                        {flash.success}
-                                    </div>
-                                )}
 
                                 <form onSubmit={handleSubmit} className="mt-8 space-y-5">
                                     <div>

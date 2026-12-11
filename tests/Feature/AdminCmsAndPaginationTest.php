@@ -8,6 +8,7 @@ use App\Models\CmsSection;
 use App\Models\Look;
 use App\Models\MediaAsset;
 use App\Models\Product;
+use App\Models\SiteSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -81,6 +82,75 @@ class AdminCmsAndPaginationTest extends TestCase
                 ->has('paymentOptions', 1)
                 ->where('paymentOptions.0.code', 'qris')
             );
+    }
+
+    public function test_admin_can_upload_choose_and_remove_brand_logo(): void
+    {
+        $this->seed();
+
+        $admin = User::where('email', 'admin@kalda.id')->firstOrFail();
+        $this->actingAs($admin);
+
+        $payload = fn (array $logo = []): array => [
+            'brand' => ['name' => 'KALDA'],
+            'contact' => ['whatsapp_number' => '6281200000000', 'email' => 'studio@kalda-archive.id'],
+            'shipping_options' => [
+                ['code' => 'regular', 'label' => 'Regular Delivery', 'cost_idr' => 15000, 'is_active' => true],
+            ],
+            'payment_options' => [
+                ['code' => 'va_bca', 'label' => 'BCA Virtual Account', 'is_active' => true],
+            ],
+            ...$logo,
+        ];
+
+        $this->get('/')
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page->where('siteSettings.brand_logo', ''));
+
+        // Upload a logo file from the settings dashboard.
+        $this->put('/admin/settings', [
+            ...$payload(),
+            'brand_logo_file' => UploadedFile::fake()->image('brand-logo.png', 128, 128),
+        ])->assertRedirect();
+
+        $uploadedLogo = SiteSetting::where('key', 'brand_logo')->firstOrFail()->value;
+
+        $this->assertStringEndsWith('.png', $uploadedLogo);
+        $this->assertFileExists(public_path(ltrim($uploadedLogo, '/')));
+        $this->assertDatabaseHas('media_assets', ['path' => $uploadedLogo, 'alt_text' => 'Brand logo']);
+
+        $this->get('/')
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page->where('siteSettings.brand_logo', $uploadedLogo));
+
+        // Pick an existing Media Library asset instead of uploading a new file.
+        $libraryResponse = $this->postJson('/admin/media', [
+            'file' => UploadedFile::fake()->image('library-logo.png', 96, 96),
+            'folder' => 'general',
+        ])->assertStatus(201);
+
+        $libraryPath = $libraryResponse->json('asset.path');
+
+        $this->put('/admin/settings', [
+            ...$payload(),
+            'brand_logo' => $libraryPath,
+        ])->assertRedirect();
+
+        $this->assertSame($libraryPath, SiteSetting::where('key', 'brand_logo')->firstOrFail()->value);
+        $this->assertFileDoesNotExist(public_path(ltrim($uploadedLogo, '/')));
+        $this->assertNull(MediaAsset::where('path', $uploadedLogo)->first());
+
+        // Clearing the logo restores the initials fallback on the storefront.
+        $this->put('/admin/settings', [
+            ...$payload(),
+            'brand_logo' => '',
+        ])->assertRedirect();
+
+        $this->assertSame('', SiteSetting::where('key', 'brand_logo')->firstOrFail()->value);
+        $this->assertNull(MediaAsset::where('path', $libraryPath)->first());
+        $this->get('/')
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page->where('siteSettings.brand_logo', ''));
     }
 
     public function test_admin_can_manage_banners_pages_sections_and_media_library(): void

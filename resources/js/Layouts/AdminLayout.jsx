@@ -1,7 +1,5 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import {
-    AlertCircle,
-    CheckCircle2,
     ChevronDown,
     ClipboardList,
     FileText,
@@ -18,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import AdminModal from '../Components/AdminModal';
+import { useFlashToasts } from '../Contexts/ToastContext';
 
 const navItems = [
     { label: 'Products', href: '/admin/products', icon: Package },
@@ -243,6 +242,7 @@ function AccountDropdown({ email, url, onChangePassword, onLogout }) {
 export default function AdminLayout({ children, title }) {
     const { url, props } = usePage();
     const { auth, flash } = props;
+    useFlashToasts(flash);
     const [mobileOpen, setMobileOpen] = useState(false);
     const [passwordModalOpen, setPasswordModalOpen] = useState(false);
     const passwordForm = useForm({
@@ -369,26 +369,6 @@ export default function AdminLayout({ children, title }) {
                                     {title}
                                 </h1>
                             </div>
-                        </div>
-                    )}
-
-                    {flash?.success && (
-                        <div
-                            className="mb-6 flex items-start gap-2.5 rounded-md border border-olive/20 bg-olive-soft px-4 py-3 text-sm text-olive"
-                            role="status"
-                        >
-                            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.8} />
-                            <span>{flash.success}</span>
-                        </div>
-                    )}
-
-                    {flash?.error && (
-                        <div
-                            className="mb-6 flex items-start gap-2.5 rounded-md border border-terracotta/20 bg-terracotta-soft px-4 py-3 text-sm text-terracotta"
-                            role="alert"
-                        >
-                            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.8} />
-                            <span>{flash.error}</span>
                         </div>
                     )}
 

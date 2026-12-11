@@ -1,6 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { formatIdr } from '../utils/formatIdr';
+import { useToast } from './ToastContext';
 
 const DEFAULT_WHATSAPP_NUMBER = '6283171715438';
 
@@ -25,6 +26,7 @@ const CartContext = createContext({
 
 export function CartProvider({ children }) {
     const { bag } = usePage().props;
+    const { toast } = useToast();
     const items = useMemo(() => {
         const rawItems = bag?.items ?? [];
 
@@ -79,6 +81,11 @@ export function CartProvider({ children }) {
                     preserveScroll: true,
                     onSuccess: () => {
                         setIsOpen(true);
+                        toast({
+                            type: 'success',
+                            title: 'BERHASIL',
+                            message: 'Item ditambahkan ke tas.',
+                        });
                         onSuccess?.();
                     },
                     onFinish: () => {
@@ -87,7 +94,7 @@ export function CartProvider({ children }) {
                 },
             );
         },
-        [],
+        [toast],
     );
 
     const addLook = useCallback(
@@ -104,6 +111,11 @@ export function CartProvider({ children }) {
                     preserveScroll: true,
                     onSuccess: () => {
                         setIsOpen(true);
+                        toast({
+                            type: 'success',
+                            title: 'BERHASIL',
+                            message: 'Seluruh outfit ditambahkan ke tas.',
+                        });
                         onSuccess?.();
                     },
                     onFinish: () => {
@@ -112,7 +124,7 @@ export function CartProvider({ children }) {
                 },
             );
         },
-        [],
+        [toast],
     );
 
     const removeItem = useCallback((itemKey) => {
@@ -124,9 +136,16 @@ export function CartProvider({ children }) {
         router.delete(`/bag/items/${itemKey}`, {
             preserveScroll: true,
             preserveState: true,
+            onSuccess: () => {
+                toast({
+                    type: 'info',
+                    title: 'DIHAPUS',
+                    message: 'Item dihapus dari tas.',
+                });
+            },
             onFinish: () => setPendingKey(null),
         });
-    }, []);
+    }, [toast]);
 
     const updateQuantity = useCallback(
         (itemKey, nextQty) => {
@@ -146,11 +165,18 @@ export function CartProvider({ children }) {
                 {
                     preserveScroll: true,
                     preserveState: true,
+                    onSuccess: () => {
+                        toast({
+                            type: 'success',
+                            title: 'DIPERBARUI',
+                            message: 'Jumlah item diperbarui.',
+                        });
+                    },
                     onFinish: () => setPendingKey(null),
                 },
             );
         },
-        [removeItem],
+        [removeItem, toast],
     );
 
     const updateItemSize = useCallback(
@@ -188,11 +214,18 @@ export function CartProvider({ children }) {
                 {
                     preserveScroll: true,
                     preserveState: true,
+                    onSuccess: () => {
+                        toast({
+                            type: 'success',
+                            title: 'DIPERBARUI',
+                            message: 'Ukuran item diperbarui.',
+                        });
+                    },
                     onFinish: () => setPendingKey(null),
                 },
             );
         },
-        [items],
+        [items, toast],
     );
 
     const buildWhatsAppCheckoutUrl = useCallback(

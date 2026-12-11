@@ -1,6 +1,10 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
+import { useFlashToasts } from '../Contexts/ToastContext';
 
 export default function AdminAuthShell({ children, footerNote }) {
+    const { flash } = usePage().props;
+    useFlashToasts(flash);
+
     return (
         <div className="flex min-h-screen flex-col bg-canvas text-ink">
             <header className="border-b border-line">

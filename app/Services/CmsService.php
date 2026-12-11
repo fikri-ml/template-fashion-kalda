@@ -32,6 +32,7 @@ class CmsService
     {
         return [
             'brand.name' => 'KALDA',
+            'brand_logo' => '',
             'brand.tagline' => 'Jakarta Studio Archive — Kurasi Alas Kaki Pilihan.',
             'brand.about_title' => 'About',
             'brand.about_eyebrow' => '01 / Arsip',
@@ -100,6 +101,7 @@ class CmsService
         $all = $this->getAllSettings();
 
         return [
+            'brand_logo' => $all['brand_logo'] ?? '',
             'brand' => [
                 'name' => $all['brand.name'],
                 'tagline' => $all['brand.tagline'],

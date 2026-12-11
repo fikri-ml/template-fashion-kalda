@@ -1,8 +1,7 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import AdminAuthShell from '../../Components/AdminAuthShell';
 
 export default function ForgotPassword() {
-    const { flash } = usePage().props;
     const { data, setData, post, processing, errors } = useForm({
         email: '',
     });
@@ -23,24 +22,6 @@ export default function ForgotPassword() {
                 <p className="mt-2 text-sm leading-relaxed text-muted">
                     Enter the email linked to your studio account and we will send a secure reset link.
                 </p>
-
-                {flash?.success && (
-                    <div
-                        className="mt-5 rounded-md border border-olive/20 bg-olive-soft px-4 py-3 text-sm text-olive"
-                        role="status"
-                    >
-                        {flash.success}
-                    </div>
-                )}
-
-                {flash?.error && (
-                    <div
-                        className="mt-5 rounded-md border border-terracotta/20 bg-terracotta-soft px-4 py-3 text-sm text-terracotta"
-                        role="alert"
-                    >
-                        {flash.error}
-                    </div>
-                )}
 
                 <form onSubmit={handleSubmit} className="mt-6 space-y-4">
                     <div>
