@@ -37,6 +37,7 @@ class HandleInertiaRequests extends Middleware
                     'name' => $request->user()->name,
                     'email' => $request->user()->email,
                     'role' => $request->user()->role,
+                    'orders_count' => $request->user()->orders()->count(),
                     'orders' => $request->user()
                         ->orders()
                         ->with('items:id,order_id,product_name_snapshot,size_label_snapshot,quantity,line_total_idr')
@@ -56,6 +57,7 @@ class HandleInertiaRequests extends Middleware
             'bag' => fn (): array => $this->bagService->getBag($request),
             'siteSettings' => fn (): array => $this->cmsService->getStorefrontSitePayload(),
             'announcements' => fn () => $this->cmsService->getActiveAnnouncementBars(),
+            'forgotPasswordFlash' => fn () => $request->session()->get('forgot_password'),
             'flash' => [
                 'id' => fn (): ?string => $this->resolveFlashId($request),
                 'success' => fn () => $request->session()->get('success'),

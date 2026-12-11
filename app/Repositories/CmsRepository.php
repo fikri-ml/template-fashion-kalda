@@ -21,6 +21,18 @@ class CmsRepository
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    public function getSettingsByGroup(string $group): array
+    {
+        return SiteSetting::query()
+            ->where('group', $group)
+            ->get()
+            ->mapWithKeys(fn (SiteSetting $setting): array => [$setting->key => $setting->value])
+            ->all();
+    }
+
+    /**
      * @param  array<int, array{key: string, group: string, type?: string, value: mixed}>  $entries
      */
     public function upsertSettings(array $entries, ?int $userId = null): void

@@ -2,6 +2,7 @@ import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Search, User } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import CartDrawer from '../Components/CartDrawer';
+import OtpCodeInput from '../Components/OtpCodeInput';
 import SearchOverlay from '../Components/SearchOverlay';
 import { CartProvider, useCart } from '../Contexts/CartContext';
 import { LanguageProvider, useLanguage } from '../Contexts/LanguageContext';
@@ -12,7 +13,6 @@ export function useBagDrawer() {
 }
 
 const WHATSAPP_NUMBER = '6283171715438';
-const ORDER_STORAGE_KEY = 'kalda_order_history';
 
 const formatIdr = (amount) =>
     new Intl.NumberFormat('id-ID', {
@@ -113,14 +113,22 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
     const [isLoginOpen, setIsLoginOpen] = useState(false);
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [isOrderHistoryOpen, setIsOrderHistoryOpen] = useState(false);
-    const [localOrders, setLocalOrders] = useState([]);
     const [trackOrderInput, setTrackOrderInput] = useState('');
-    const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
+    const [authMode, setAuthMode] = useState('login'); // 'login' | 'register' | 'forgot'
     const [registerStep, setRegisterStep] = useState('form'); // 'form' | 'otp'
     const [otpCountdown, setOtpCountdown] = useState(300);
     const [otpNotice, setOtpNotice] = useState('');
+    const [otpDestination, setOtpDestination] = useState(null); // { channel: 'whatsapp' | 'email', email: string, phone: string }
     const [otpError, setOtpError] = useState('');
     const [resendingOtp, setResendingOtp] = useState(false);
+    const [resendCooldown, setResendCooldown] = useState(0);
+    const [forgotStep, setForgotStep] = useState('request'); // 'request' | 'otp' | 'reset'
+    const [forgotMaskedTarget, setForgotMaskedTarget] = useState('');
+    const [forgotOtpCountdown, setForgotOtpCountdown] = useState(300);
+    const [forgotResendCooldown, setForgotResendCooldown] = useState(0);
+    const [forgotNotice, setForgotNotice] = useState('');
+    const [forgotResending, setForgotResending] = useState(false);
+    const [forgotShowPassword, setForgotShowPassword] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
     const [openFaqIndex, setOpenFaqIndex] = useState(0);
@@ -150,51 +158,11 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
         return () => window.removeEventListener('keydown', handleGlobalSearchShortcut);
     }, []);
 
-    // Sinkronisasi riwayat pesanan dari localStorage & halaman OrderSuccess
-    useEffect(() => {
-        if (typeof window === 'undefined') return;
-
-        let saved = [];
-        try {
-            const raw = window.localStorage.getItem(ORDER_STORAGE_KEY);
-            saved = raw ? JSON.parse(raw) : [];
-            if (!Array.isArray(saved)) saved = [];
-        } catch {
-            saved = [];
-        }
-
-        // Jika sedang membuka halaman /orders/{orderNumber}, otomatis simpan order ke riwayat
-        const currentOrder = pageProps?.order;
-        if (currentOrder && currentOrder.order_number) {
-            const existsIdx = saved.findIndex(
-                (o) => o.order_number === currentOrder.order_number
-            );
-            if (existsIdx >= 0) {
-                saved[existsIdx] = currentOrder;
-            } else {
-                saved = [currentOrder, ...saved];
-            }
-            try {
-                window.localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(saved));
-            } catch {
-                // Abaikan jika storage penuh
-            }
-        }
-
-        setLocalOrders(saved);
-    }, [url, pageProps?.order]);
-
-    // Gabungkan pesanan dari backend (jika ada) dan localStorage tanpa duplikat
-    const orders = (() => {
-        const serverOrders = Array.isArray(user?.orders) ? user.orders : [];
-        const map = new Map();
-        [...serverOrders, ...localOrders].forEach((ord) => {
-            if (ord?.order_number && !map.has(ord.order_number)) {
-                map.set(ord.order_number, ord);
-            }
-        });
-        return Array.from(map.values());
-    })();
+    // Riwayat pesanan akun selalu berasal dari backend dan sudah difilter per user login.
+    const orders = Array.isArray(user?.orders) ? user.orders : [];
+    const ordersCount = Number.isFinite(Number(user?.orders_count))
+        ? Number(user.orders_count)
+        : orders.length;
 
     const handleTrackOrderSubmit = (e) => {
         e.preventDefault();
@@ -209,6 +177,8 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
         role: 'customer',
         name: '',
         email: '',
+        phone: '',
+        otp_channel: 'whatsapp',
         password: '',
         password_confirmation: '',
         remember: false,
@@ -219,10 +189,59 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
         code: '',
     });
 
+    const forgotRequestForm = useForm({
+        identifier: '',
+        otp_channel: 'whatsapp',
+    });
+
+    const forgotVerifyForm = useForm({
+        identifier: '',
+        otp: '',
+    });
+
+    const forgotResetForm = useForm({
+        identifier: '',
+        reset_token: '',
+        password: '',
+        password_confirmation: '',
+    });
+
     const formatCountdown = (seconds) => {
         const mins = Math.floor(seconds / 60);
         const secs = seconds % 60;
         return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    };
+
+    const formatWhatsAppTarget = (phone) => {
+        const digits = String(phone ?? '').replace(/\D/g, '');
+
+        if (!digits) {
+            return '';
+        }
+
+        if (digits.startsWith('62')) {
+            return `+${digits}`;
+        }
+
+        if (digits.startsWith('0')) {
+            return `+62${digits.slice(1)}`;
+        }
+
+        if (digits.startsWith('8')) {
+            return `+62${digits}`;
+        }
+
+        return `+${digits}`;
+    };
+
+    const otpTargetLabel = (destination) => {
+        if (!destination) {
+            return '';
+        }
+
+        return destination.channel === 'whatsapp'
+            ? `WhatsApp ${formatWhatsAppTarget(destination.phone)}`
+            : `Email ${destination.email}`;
     };
 
     const handleRoleChange = (selectedRole) => {
@@ -230,7 +249,9 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
         otpForm.clearErrors();
         setRegisterStep('form');
         setOtpNotice('');
+        setOtpDestination(null);
         setOtpError('');
+        setResendCooldown(0);
         setData('role', selectedRole);
         if (selectedRole === 'admin') {
             setAuthMode('login');
@@ -242,8 +263,16 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
         otpForm.clearErrors();
         setRegisterStep('form');
         setOtpNotice('');
+        setOtpDestination(null);
         setOtpError('');
+        setResendCooldown(0);
         setAuthMode(mode);
+    };
+
+    const handleOtpChannelChange = (channel) => {
+        clearErrors('phone');
+        setData('otp_channel', channel);
+        setOtpNotice('');
     };
 
     const handleAuthSubmit = (e) => {
@@ -253,12 +282,20 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
             post('/register/send-otp', {
                 preserveScroll: true,
                 onSuccess: () => {
+                    const destination = {
+                        channel: data.otp_channel,
+                        email: data.email,
+                        phone: data.phone,
+                    };
+
                     otpForm.clearErrors();
                     otpForm.setData({ email: data.email, code: '' });
+                    setOtpDestination(destination);
                     setRegisterStep('otp');
                     setOtpCountdown(300);
+                    setResendCooldown(60);
                     setOtpError('');
-                    setOtpNotice(`Kode OTP 6 digit telah dikirim ke ${data.email}.`);
+                    setOtpNotice(`Kode OTP 6 digit telah dikirim ke ${otpTargetLabel(destination)}.`);
                 },
             });
 
@@ -283,12 +320,14 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
         otpForm.post('/register/verify-otp', {
             preserveScroll: true,
             onSuccess: () => {
-                reset('name', 'email', 'password', 'password_confirmation');
+                reset('name', 'email', 'phone', 'password', 'password_confirmation');
                 otpForm.reset();
                 setAuthMode('login');
                 setRegisterStep('form');
                 setOtpNotice('');
+                setOtpDestination(null);
                 setOtpError('');
+                setResendCooldown(0);
                 setShowPassword(false);
                 setIsLoginOpen(false);
             },
@@ -296,7 +335,7 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
     };
 
     const handleOtpResend = () => {
-        if (!otpForm.data.email || resendingOtp) {
+        if (!otpForm.data.email || resendingOtp || resendCooldown > 0) {
             return;
         }
 
@@ -312,11 +351,14 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
                 preserveScroll: true,
                 onSuccess: () => {
                     setOtpCountdown(300);
-                    setOtpNotice(`Kode OTP baru telah dikirim ke ${otpForm.data.email}.`);
+                    setResendCooldown(60);
+                    setOtpNotice(
+                        `Kode OTP baru telah dikirim ke ${otpTargetLabel(otpDestination) || otpForm.data.email}.`
+                    );
                 },
                 onError: (err) => {
-                    if (err?.email) {
-                        setOtpError(err.email);
+                    if (err?.phone || err?.email) {
+                        setOtpError(err.phone || err.email);
                     } else {
                         setOtpError('Gagal mengirim ulang kode OTP. Silakan coba lagi.');
                     }
@@ -324,6 +366,139 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
                 onFinish: () => setResendingOtp(false),
             },
         );
+    };
+
+    const handleOtpEditData = () => {
+        otpForm.clearErrors();
+        setOtpNotice('');
+        setOtpError('');
+        setRegisterStep('form');
+    };
+
+    const resetForgotPasswordState = () => {
+        forgotRequestForm.clearErrors();
+        forgotVerifyForm.clearErrors();
+        forgotResetForm.clearErrors();
+        forgotRequestForm.reset();
+        forgotVerifyForm.reset();
+        forgotResetForm.reset();
+        setForgotStep('request');
+        setForgotMaskedTarget('');
+        setForgotOtpCountdown(300);
+        setForgotResendCooldown(0);
+        setForgotNotice('');
+        setForgotResending(false);
+        setForgotShowPassword(false);
+    };
+
+    const openForgotPasswordFlow = () => {
+        clearErrors();
+        otpForm.clearErrors();
+        resetForgotPasswordState();
+
+        const prefilledEmail = typeof data.email === 'string' ? data.email.trim() : '';
+        if (prefilledEmail) {
+            forgotRequestForm.setData('identifier', prefilledEmail);
+        }
+
+        setAuthMode('forgot');
+    };
+
+    const handleForgotRequestSubmit = (e) => {
+        e.preventDefault();
+        setForgotNotice('');
+        forgotRequestForm.post('/forgot-password/send-otp', {
+            preserveScroll: true,
+            onSuccess: (page) => {
+                const payload = page?.props?.forgotPasswordFlash ?? {};
+                const channel = payload.channel || forgotRequestForm.data.otp_channel;
+                const maskedTarget = payload.masked_target || forgotRequestForm.data.identifier;
+                const channelLabel = channel === 'whatsapp' ? 'WhatsApp' : 'Email';
+
+                forgotVerifyForm.clearErrors();
+                forgotVerifyForm.setData({
+                    identifier: forgotRequestForm.data.identifier,
+                    otp: '',
+                });
+                setForgotMaskedTarget(maskedTarget);
+                setForgotStep('otp');
+                setForgotOtpCountdown(300);
+                setForgotResendCooldown(60);
+                setForgotNotice(`Kode OTP 6 digit telah dikirim ke ${channelLabel} ${maskedTarget}.`);
+            },
+        });
+    };
+
+    const handleForgotVerifySubmit = (e) => {
+        e.preventDefault();
+        forgotVerifyForm.post('/forgot-password/verify-otp', {
+            preserveScroll: true,
+            onSuccess: (page) => {
+                const payload = page?.props?.forgotPasswordFlash ?? {};
+                const resetToken = typeof payload.reset_token === 'string' ? payload.reset_token : '';
+
+                forgotResetForm.clearErrors();
+                forgotResetForm.setData({
+                    identifier: forgotVerifyForm.data.identifier,
+                    reset_token: resetToken,
+                    password: '',
+                    password_confirmation: '',
+                });
+                setForgotNotice('');
+                setForgotStep('reset');
+            },
+        });
+    };
+
+    const handleForgotResend = () => {
+        if (forgotResending || forgotResendCooldown > 0 || !forgotRequestForm.data.identifier) {
+            return;
+        }
+
+        setForgotResending(true);
+        forgotVerifyForm.clearErrors();
+        setForgotNotice('');
+
+        router.post(
+            '/forgot-password/send-otp',
+            {
+                identifier: forgotRequestForm.data.identifier,
+                otp_channel: forgotRequestForm.data.otp_channel,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    const payload = page?.props?.forgotPasswordFlash ?? {};
+                    const channel = payload.channel || forgotRequestForm.data.otp_channel;
+                    const maskedTarget = payload.masked_target || forgotMaskedTarget;
+                    const channelLabel = channel === 'whatsapp' ? 'WhatsApp' : 'Email';
+
+                    setForgotMaskedTarget(maskedTarget);
+                    setForgotOtpCountdown(300);
+                    setForgotResendCooldown(60);
+                    setForgotNotice(`Kode OTP baru telah dikirim ke ${channelLabel} ${maskedTarget}.`);
+                },
+                onFinish: () => setForgotResending(false),
+            },
+        );
+    };
+
+    const handleForgotResetSubmit = (e) => {
+        e.preventDefault();
+        forgotResetForm.post('/forgot-password/reset', {
+            preserveScroll: true,
+            onSuccess: () => {
+                const usedIdentifier = forgotResetForm.data.identifier.trim();
+                resetForgotPasswordState();
+                clearErrors();
+                setAuthMode('login');
+                setData('role', 'customer');
+                setData('password', '');
+                if (usedIdentifier.includes('@')) {
+                    setData('email', usedIdentifier);
+                }
+            },
+        });
     };
 
     const handleLogout = () => {
@@ -347,6 +522,7 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
         });
     };
 
+    const isForgotMode = data.role === 'customer' && authMode === 'forgot';
     const isRegisteringUser = data.role === 'customer' && authMode === 'register';
 
     useEffect(() => {
@@ -376,6 +552,42 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
 
         return () => window.clearInterval(timer);
     }, [isLoginOpen, isRegisteringUser, registerStep, otpCountdown]);
+
+    useEffect(() => {
+        if (!isLoginOpen || !isRegisteringUser || registerStep !== 'otp' || resendCooldown <= 0) {
+            return undefined;
+        }
+
+        const timer = window.setInterval(() => {
+            setResendCooldown((previous) => (previous > 0 ? previous - 1 : 0));
+        }, 1000);
+
+        return () => window.clearInterval(timer);
+    }, [isLoginOpen, isRegisteringUser, registerStep, resendCooldown]);
+
+    useEffect(() => {
+        if (!isLoginOpen || !isForgotMode || forgotStep !== 'otp' || forgotOtpCountdown <= 0) {
+            return undefined;
+        }
+
+        const timer = window.setInterval(() => {
+            setForgotOtpCountdown((prev) => (prev > 0 ? prev - 1 : 0));
+        }, 1000);
+
+        return () => window.clearInterval(timer);
+    }, [isLoginOpen, isForgotMode, forgotStep, forgotOtpCountdown]);
+
+    useEffect(() => {
+        if (!isLoginOpen || !isForgotMode || forgotStep !== 'otp' || forgotResendCooldown <= 0) {
+            return undefined;
+        }
+
+        const timer = window.setInterval(() => {
+            setForgotResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+        }, 1000);
+
+        return () => window.clearInterval(timer);
+    }, [isLoginOpen, isForgotMode, forgotStep, forgotResendCooldown]);
 
     return (
         <div className="min-h-screen bg-[#F5F5F4] text-[#111111] flex flex-col">
@@ -547,6 +759,7 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
                                             setRegisterStep('form');
                                             setOtpNotice('');
                                             setOtpError('');
+                                            resetForgotPasswordState();
                                             setShowPassword(false);
                                             setIsLoginOpen(true);
                                         }}
@@ -589,7 +802,7 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
                                             >
                                                 <span>{t.nav.orderHistory}</span>
                                                 <span className="rounded-full bg-[#EAE8E3] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#111111]">
-                                                    {orders.length}
+                                                    {ordersCount}
                                                 </span>
                                             </button>
 
@@ -1126,51 +1339,311 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
 
                                 <div className="space-y-1.5 mb-6 pr-8">
                                     <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#7A7873]">
-                                        {data.role === 'admin' ? 'Administrator Access' : 'Customer Access'}
+                                        {data.role === 'admin'
+                                            ? 'Administrator Access'
+                                            : isForgotMode
+                                              ? `Account Recovery • Langkah ${forgotStep === 'request' ? '1' : forgotStep === 'otp' ? '2' : '3'}/3`
+                                              : 'Customer Access'}
                                     </span>
                                     <h2 className="font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-semibold uppercase tracking-[0.14em] text-[#111111]">
-                                        {isRegisteringUser
-                                            ? registerStep === 'otp'
-                                                ? 'Verifikasi OTP'
-                                                : 'Create Account'
-                                            : 'Sign In'}
+                                        {isForgotMode
+                                            ? 'Reset Password'
+                                            : isRegisteringUser
+                                              ? registerStep === 'otp'
+                                                  ? 'Verifikasi OTP'
+                                                  : 'Create Account'
+                                              : 'Sign In'}
                                     </h2>
                                     <p className="text-xs leading-relaxed text-[#7A7873]">
                                         {data.role === 'admin'
                                             ? 'Masuk menggunakan kredensial admin studio.'
-                                            : isRegisteringUser
-                                              ? registerStep === 'otp'
-                                                  ? `Masukkan kode 6 digit yang dikirim ke ${otpForm.data.email}.`
-                                                  : 'Lengkapi data di bawah untuk menerima kode verifikasi OTP via email.'
-                                              : 'Masukkan email dan kata sandi akun Anda.'}
+                                            : isForgotMode
+                                              ? forgotStep === 'request'
+                                                  ? 'Masukkan email atau nomor WhatsApp terdaftar untuk menerima kode verifikasi.'
+                                                  : forgotStep === 'otp'
+                                                    ? `Masukkan 6 digit kode OTP yang dikirim ke ${forgotMaskedTarget}.`
+                                                    : 'Buat password baru minimal 8 karakter untuk akun Anda.'
+                                              : isRegisteringUser
+                                                ? registerStep === 'otp'
+                                                    ? `Masukkan kode 6 digit yang dikirim ke ${otpTargetLabel(otpDestination)}.`
+                                                    : 'Lengkapi data di bawah untuk menerima kode verifikasi OTP.'
+                                                : 'Masukkan email dan kata sandi akun Anda.'}
                                     </p>
                                 </div>
 
                                 {/* Switcher Pilihan Role: User vs Admin */}
-                                <div className="mb-6 grid grid-cols-2 rounded-full border border-[#DCD9D2] bg-[#EAE8E3] p-1">
-                                    <button
-                                        type="button"
-                                        onClick={() => handleRoleChange('customer')}
-                                        className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-[11px] font-semibold uppercase tracking-[0.15em] transition-all cursor-pointer ${data.role === 'customer'
-                                                ? 'bg-[#111111] text-[#F5F5F4] shadow-2xs'
-                                                : 'text-[#6E6C67] hover:text-[#111111]'
-                                            }`}
-                                    >
-                                        <span>User</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleRoleChange('admin')}
-                                        className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-[11px] font-semibold uppercase tracking-[0.15em] transition-all cursor-pointer ${data.role === 'admin'
-                                                ? 'bg-[#111111] text-[#F5F5F4] shadow-2xs'
-                                                : 'text-[#6E6C67] hover:text-[#111111]'
-                                            }`}
-                                    >
-                                        <span>Admin</span>
-                                    </button>
-                                </div>
+                                {!isForgotMode && (
+                                    <div className="mb-6 grid grid-cols-2 rounded-full border border-[#DCD9D2] bg-[#EAE8E3] p-1">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleRoleChange('customer')}
+                                            className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-[11px] font-semibold uppercase tracking-[0.15em] transition-all cursor-pointer ${data.role === 'customer'
+                                                    ? 'bg-[#111111] text-[#F5F5F4] shadow-2xs'
+                                                    : 'text-[#6E6C67] hover:text-[#111111]'
+                                                }`}
+                                        >
+                                            <span>User</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleRoleChange('admin')}
+                                            className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-[11px] font-semibold uppercase tracking-[0.15em] transition-all cursor-pointer ${data.role === 'admin'
+                                                    ? 'bg-[#111111] text-[#F5F5F4] shadow-2xs'
+                                                    : 'text-[#6E6C67] hover:text-[#111111]'
+                                                }`}
+                                        >
+                                            <span>Admin</span>
+                                        </button>
+                                    </div>
+                                )}
 
-                                {isRegisteringUser && registerStep === 'otp' ? (
+                                {isForgotMode ? (
+                                    forgotStep === 'request' ? (
+                                        <form onSubmit={handleForgotRequestSubmit} className="space-y-4">
+                                            <div>
+                                                <label className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#111111] mb-1.5">
+                                                    Email atau Nomor WhatsApp Terdaftar
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    value={forgotRequestForm.data.identifier}
+                                                    onChange={(e) => forgotRequestForm.setData('identifier', e.target.value)}
+                                                    placeholder="nama@email.com atau 081234567890"
+                                                    className="w-full rounded-xl border border-[#D4D1C9] bg-[#FFFFFF] px-4 py-3 text-xs text-[#111111] placeholder:text-[#8C8982] focus:border-[#111111] focus:outline-none"
+                                                />
+                                                {forgotRequestForm.errors.identifier && (
+                                                    <p className="mt-1.5 text-[11px] text-red-600">
+                                                        {forgotRequestForm.errors.identifier}
+                                                    </p>
+                                                )}
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#111111] mb-1.5">
+                                                    Metode Pengiriman OTP
+                                                </label>
+                                                <div className="grid grid-cols-2 rounded-full border border-[#DCD9D2] bg-[#EAE8E3] p-1">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            forgotRequestForm.clearErrors('otp_channel');
+                                                            forgotRequestForm.setData('otp_channel', 'whatsapp');
+                                                        }}
+                                                        aria-pressed={forgotRequestForm.data.otp_channel === 'whatsapp'}
+                                                        className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-[10px] font-semibold uppercase tracking-[0.12em] transition-all cursor-pointer ${
+                                                            forgotRequestForm.data.otp_channel === 'whatsapp'
+                                                                ? 'bg-[#111111] text-[#F5F5F4] shadow-2xs'
+                                                                : 'text-[#6E6C67] hover:text-[#111111]'
+                                                        }`}
+                                                    >
+                                                        <span>Kirim via WhatsApp</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            forgotRequestForm.clearErrors('otp_channel');
+                                                            forgotRequestForm.setData('otp_channel', 'email');
+                                                        }}
+                                                        aria-pressed={forgotRequestForm.data.otp_channel === 'email'}
+                                                        className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-[10px] font-semibold uppercase tracking-[0.12em] transition-all cursor-pointer ${
+                                                            forgotRequestForm.data.otp_channel === 'email'
+                                                                ? 'bg-[#111111] text-[#F5F5F4] shadow-2xs'
+                                                                : 'text-[#6E6C67] hover:text-[#111111]'
+                                                        }`}
+                                                    >
+                                                        <span>Kirim via Email</span>
+                                                    </button>
+                                                </div>
+                                                {forgotRequestForm.errors.otp_channel && (
+                                                    <p className="mt-1.5 text-[11px] text-red-600">
+                                                        {forgotRequestForm.errors.otp_channel}
+                                                    </p>
+                                                )}
+                                            </div>
+
+                                            <button
+                                                type="submit"
+                                                disabled={forgotRequestForm.processing}
+                                                className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-[#111111] py-3.5 text-xs font-semibold uppercase tracking-[0.16em] text-[#F5F5F4] hover:opacity-85 transition-opacity cursor-pointer disabled:opacity-50"
+                                            >
+                                                <span>
+                                                    {forgotRequestForm.processing ? 'Mengirim OTP...' : 'KIRIM KODE OTP'}
+                                                </span>
+                                                {!forgotRequestForm.processing && <span>→</span>}
+                                            </button>
+
+                                            <div className="pt-2 text-center">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        resetForgotPasswordState();
+                                                        setAuthMode('login');
+                                                    }}
+                                                    className="text-xs text-[#7A7873] underline underline-offset-4 hover:text-[#111111] cursor-pointer"
+                                                >
+                                                    ← Kembali ke Masuk
+                                                </button>
+                                            </div>
+                                        </form>
+                                    ) : forgotStep === 'otp' ? (
+                                        <form onSubmit={handleForgotVerifySubmit} className="space-y-4">
+                                            {forgotNotice && (
+                                                <div className="rounded-xl border border-[#DCD9D2] bg-[#EAE8E3]/70 px-4 py-2.5 text-[11px] text-[#111111]">
+                                                    {forgotNotice}
+                                                </div>
+                                            )}
+
+                                            <div>
+                                                <div className="mb-1.5 flex items-center justify-between">
+                                                    <label className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#111111]">
+                                                        Kode OTP 6 Digit
+                                                    </label>
+                                                    <span className="text-[11px] font-medium text-[#7A7873]">
+                                                        {forgotOtpCountdown > 0
+                                                            ? `Berlaku ${formatCountdown(forgotOtpCountdown)}`
+                                                            : 'Kode kedaluwarsa'}
+                                                    </span>
+                                                </div>
+                                                <OtpCodeInput
+                                                    value={forgotVerifyForm.data.otp}
+                                                    onChange={(code) => forgotVerifyForm.setData('otp', code)}
+                                                    disabled={forgotVerifyForm.processing}
+                                                />
+                                                {(forgotVerifyForm.errors.otp || forgotVerifyForm.errors.identifier) && (
+                                                    <p className="mt-1.5 text-[11px] text-red-600">
+                                                        {forgotVerifyForm.errors.otp || forgotVerifyForm.errors.identifier}
+                                                    </p>
+                                                )}
+                                            </div>
+
+                                            <button
+                                                type="submit"
+                                                disabled={forgotVerifyForm.processing || forgotVerifyForm.data.otp.length !== 6}
+                                                className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-[#111111] py-3.5 text-xs font-semibold uppercase tracking-[0.16em] text-[#F5F5F4] hover:opacity-85 transition-opacity cursor-pointer disabled:opacity-50"
+                                            >
+                                                <span>
+                                                    {forgotVerifyForm.processing ? 'Memverifikasi...' : 'VERIFIKASI KODE OTP'}
+                                                </span>
+                                                {!forgotVerifyForm.processing && <span>→</span>}
+                                            </button>
+
+                                            <div className="flex items-center justify-between gap-3 pt-1 text-[11px]">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        forgotVerifyForm.clearErrors();
+                                                        setForgotNotice('');
+                                                        setForgotStep('request');
+                                                    }}
+                                                    className="text-[#7A7873] underline underline-offset-4 hover:text-[#111111] cursor-pointer"
+                                                >
+                                                    Ganti Akun / Metode
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={handleForgotResend}
+                                                    disabled={forgotResending || forgotResendCooldown > 0}
+                                                    className="font-semibold uppercase tracking-[0.12em] text-[#111111] underline underline-offset-4 hover:opacity-75 cursor-pointer disabled:opacity-50"
+                                                >
+                                                    {forgotResending
+                                                        ? 'Mengirim...'
+                                                        : forgotResendCooldown > 0
+                                                          ? `Kirim Ulang Kode (${forgotResendCooldown}s)`
+                                                          : 'Kirim Ulang Kode'}
+                                                </button>
+                                            </div>
+                                        </form>
+                                    ) : (
+                                        <form onSubmit={handleForgotResetSubmit} className="space-y-4">
+                                            <div>
+                                                <label className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#111111] mb-1.5">
+                                                    Password Baru
+                                                </label>
+                                                <div className="relative">
+                                                    <input
+                                                        type={forgotShowPassword ? 'text' : 'password'}
+                                                        required
+                                                        minLength={8}
+                                                        value={forgotResetForm.data.password}
+                                                        onChange={(e) => forgotResetForm.setData('password', e.target.value)}
+                                                        placeholder="Minimal 8 karakter"
+                                                        className="w-full rounded-xl border border-[#D4D1C9] bg-[#FFFFFF] py-3 pl-4 pr-10 text-xs text-[#111111] placeholder:text-[#8C8982] focus:border-[#111111] focus:outline-none"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setForgotShowPassword((prev) => !prev)}
+                                                        aria-label={forgotShowPassword ? 'Sembunyikan password' : 'Lihat password'}
+                                                        className="absolute inset-y-0 right-3 flex items-center text-[#8C8982] hover:text-[#111111] cursor-pointer"
+                                                    >
+                                                        {forgotShowPassword ? (
+                                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4">
+                                                                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+                                                                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+                                                                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+                                                                <line x1="2" x2="22" y1="2" y2="22" />
+                                                            </svg>
+                                                        ) : (
+                                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4">
+                                                                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                                                                <circle cx="12" cy="12" r="3" />
+                                                            </svg>
+                                                        )}
+                                                    </button>
+                                                </div>
+                                                {forgotResetForm.errors.password && (
+                                                    <p className="mt-1.5 text-[11px] text-red-600">
+                                                        {forgotResetForm.errors.password}
+                                                    </p>
+                                                )}
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#111111] mb-1.5">
+                                                    Konfirmasi Password Baru
+                                                </label>
+                                                <input
+                                                    type={forgotShowPassword ? 'text' : 'password'}
+                                                    required
+                                                    minLength={8}
+                                                    value={forgotResetForm.data.password_confirmation}
+                                                    onChange={(e) =>
+                                                        forgotResetForm.setData('password_confirmation', e.target.value)
+                                                    }
+                                                    placeholder="Ulangi password baru"
+                                                    className="w-full rounded-xl border border-[#D4D1C9] bg-[#FFFFFF] px-4 py-3 text-xs text-[#111111] placeholder:text-[#8C8982] focus:border-[#111111] focus:outline-none"
+                                                />
+                                            </div>
+
+                                            {forgotResetForm.errors.reset_token && (
+                                                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-[11px] text-red-700">
+                                                    <p>{forgotResetForm.errors.reset_token}</p>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            forgotResetForm.clearErrors();
+                                                            setForgotStep('request');
+                                                        }}
+                                                        className="mt-1 font-semibold underline underline-offset-2 cursor-pointer"
+                                                    >
+                                                        Ulangi Verifikasi OTP
+                                                    </button>
+                                                </div>
+                                            )}
+
+                                            <button
+                                                type="submit"
+                                                disabled={forgotResetForm.processing}
+                                                className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-[#111111] py-3.5 text-xs font-semibold uppercase tracking-[0.16em] text-[#F5F5F4] hover:opacity-85 transition-opacity cursor-pointer disabled:opacity-50"
+                                            >
+                                                <span>
+                                                    {forgotResetForm.processing ? 'Menyimpan...' : 'SIMPAN PASSWORD BARU'}
+                                                </span>
+                                                {!forgotResetForm.processing && <span>→</span>}
+                                            </button>
+                                        </form>
+                                    )
+                                ) : isRegisteringUser && registerStep === 'otp' ? (
                                     <form onSubmit={handleOtpVerifySubmit} className="space-y-4">
                                         {otpNotice && (
                                             <div className="rounded-xl border border-[#DCD9D2] bg-[#EAE8E3]/70 px-4 py-2.5 text-[11px] text-[#111111]">
@@ -1195,18 +1668,10 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
                                                         : 'Kode kedaluwarsa'}
                                                 </span>
                                             </div>
-                                            <input
-                                                type="text"
-                                                inputMode="numeric"
-                                                autoComplete="one-time-code"
-                                                maxLength={6}
-                                                required
+                                            <OtpCodeInput
                                                 value={otpForm.data.code}
-                                                onChange={(e) =>
-                                                    otpForm.setData('code', e.target.value.replace(/\D/g, '').slice(0, 6))
-                                                }
-                                                placeholder="000000"
-                                                className="w-full rounded-xl border border-[#D4D1C9] bg-[#FFFFFF] py-3.5 px-4 text-center font-mono text-lg font-semibold tracking-[0.35em] text-[#111111] placeholder:text-[#C4C1B9] focus:border-[#111111] focus:outline-none"
+                                                onChange={(code) => otpForm.setData('code', code)}
+                                                disabled={otpForm.processing}
                                             />
                                             {(otpForm.errors.code || otpForm.errors.email) && (
                                                 <p className="mt-1.5 text-[11px] text-red-600">
@@ -1221,31 +1686,30 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
                                             className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-[#111111] py-3.5 text-xs font-semibold uppercase tracking-[0.16em] text-[#F5F5F4] hover:opacity-85 transition-opacity cursor-pointer disabled:opacity-50"
                                         >
                                             <span>
-                                                {otpForm.processing ? 'Memverifikasi...' : 'VERIFIKASI & DAFTAR'}
+                                                {otpForm.processing ? 'Memverifikasi...' : 'VERIFIKASI & BUAT AKUN'}
                                             </span>
                                             {!otpForm.processing && <span>→</span>}
                                         </button>
 
-                                        <div className="flex items-center justify-between pt-1 text-[11px]">
+                                        <div className="flex items-center justify-between gap-3 pt-1 text-[11px]">
                                             <button
                                                 type="button"
-                                                onClick={() => {
-                                                    otpForm.clearErrors();
-                                                    setOtpNotice('');
-                                                    setOtpError('');
-                                                    setRegisterStep('form');
-                                                }}
+                                                onClick={handleOtpEditData}
                                                 className="text-[#7A7873] underline underline-offset-4 hover:text-[#111111] cursor-pointer"
                                             >
-                                                ← Ubah data daftar
+                                                ← Ubah Data / Metode
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={handleOtpResend}
-                                                disabled={resendingOtp}
+                                                disabled={resendingOtp || resendCooldown > 0}
                                                 className="font-semibold uppercase tracking-[0.12em] text-[#111111] underline underline-offset-4 hover:opacity-75 cursor-pointer disabled:opacity-50"
                                             >
-                                                {resendingOtp ? 'Mengirim...' : 'KIRIM ULANG KODE'}
+                                                {resendingOtp
+                                                    ? 'Mengirim...'
+                                                    : resendCooldown > 0
+                                                      ? `KIRIM ULANG KODE (${resendCooldown}s)`
+                                                      : 'KIRIM ULANG KODE'}
                                             </button>
                                         </div>
                                     </form>
@@ -1326,10 +1790,116 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
                                         )}
                                     </div>
 
+                                    {/* Nomor WhatsApp (Hanya tampil saat Register User) */}
+                                    {isRegisteringUser && (
+                                        <div>
+                                            <label className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#111111] mb-1.5">
+                                                Nomor WhatsApp
+                                            </label>
+                                            <div className="relative">
+                                                <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-[#8C8982]">
+                                                    <svg
+                                                        xmlns="http://www.w3.org/2000/svg"
+                                                        viewBox="0 0 24 24"
+                                                        fill="none"
+                                                        stroke="currentColor"
+                                                        strokeWidth="1.6"
+                                                        className="h-4 w-4"
+                                                    >
+                                                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                                                    </svg>
+                                                </span>
+                                                <input
+                                                    type="tel"
+                                                    inputMode="tel"
+                                                    autoComplete="tel"
+                                                    required={data.otp_channel === 'whatsapp'}
+                                                    value={data.phone}
+                                                    onChange={(e) => setData('phone', e.target.value)}
+                                                    placeholder="081234567890"
+                                                    className="w-full rounded-xl border border-[#D4D1C9] bg-[#FFFFFF] py-3 pl-10 pr-4 text-xs text-[#111111] placeholder:text-[#8C8982] focus:border-[#111111] focus:outline-none"
+                                                />
+                                            </div>
+                                            {errors.phone && (
+                                                <p className="mt-1.5 text-[11px] text-red-600">
+                                                    {errors.phone}
+                                                </p>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {/* Pilihan Metode Kirim OTP (Hanya tampil saat Register User) */}
+                                    {isRegisteringUser && (
+                                        <div>
+                                            <label className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#111111] mb-1.5">
+                                                Metode Kirim OTP
+                                            </label>
+                                            <div className="grid grid-cols-2 rounded-full border border-[#DCD9D2] bg-[#EAE8E3] p-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleOtpChannelChange('whatsapp')}
+                                                    aria-pressed={data.otp_channel === 'whatsapp'}
+                                                    className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-[10px] font-semibold uppercase tracking-[0.12em] transition-all cursor-pointer ${data.otp_channel === 'whatsapp'
+                                                            ? 'bg-[#111111] text-[#F5F5F4] shadow-2xs'
+                                                            : 'text-[#6E6C67] hover:text-[#111111]'
+                                                        }`}
+                                                >
+                                                    <svg
+                                                        xmlns="http://www.w3.org/2000/svg"
+                                                        viewBox="0 0 24 24"
+                                                        fill="currentColor"
+                                                        className="h-3.5 w-3.5"
+                                                    >
+                                                        <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.87 9.87 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2zm0 18.15h-.01a8.2 8.2 0 0 1-4.18-1.15l-.3-.18-3.11.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24 2.2 0 4.27.86 5.82 2.42a8.18 8.18 0 0 1 2.41 5.83c0 4.54-3.7 8.23-8.24 8.23zm4.52-6.16c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.12-.17.25-.64.81-.78.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.01-.38.11-.51.11-.11.25-.29.37-.43.12-.14.17-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.4-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.23.25-.86.85-.86 2.07 0 1.22.89 2.4 1.01 2.56.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.14-1.18-.06-.11-.22-.17-.47-.29z" />
+                                                    </svg>
+                                                    <span>Kirim ke WhatsApp</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleOtpChannelChange('email')}
+                                                    aria-pressed={data.otp_channel === 'email'}
+                                                    className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-[10px] font-semibold uppercase tracking-[0.12em] transition-all cursor-pointer ${data.otp_channel === 'email'
+                                                            ? 'bg-[#111111] text-[#F5F5F4] shadow-2xs'
+                                                            : 'text-[#6E6C67] hover:text-[#111111]'
+                                                        }`}
+                                                >
+                                                    <svg
+                                                        xmlns="http://www.w3.org/2000/svg"
+                                                        viewBox="0 0 24 24"
+                                                        fill="none"
+                                                        stroke="currentColor"
+                                                        strokeWidth="1.6"
+                                                        className="h-3.5 w-3.5"
+                                                    >
+                                                        <rect width="20" height="16" x="2" y="4" rx="2" />
+                                                        <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                                                    </svg>
+                                                    <span>Kirim ke Email</span>
+                                                </button>
+                                            </div>
+                                            {errors.otp_channel && (
+                                                <p className="mt-1.5 text-[11px] text-red-600">
+                                                    {errors.otp_channel}
+                                                </p>
+                                            )}
+                                        </div>
+                                    )}
+
                                     <div>
-                                        <label className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#111111] mb-1.5">
-                                            Password
-                                        </label>
+                                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                                            <label className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#111111]">
+                                                Password
+                                            </label>
+                                            {!isRegisteringUser && data.role === 'customer' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={openForgotPasswordFlow}
+                                                    className="text-[11px] font-medium text-[#7A7873] underline underline-offset-4 hover:text-[#111111] cursor-pointer"
+                                                >
+                                                    Lupa password?
+                                                </button>
+                                            )}
+                                        </div>
                                         <div className="relative">
                                             <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-[#8C8982]">
                                                 <svg
@@ -1457,7 +2027,9 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
                                                 : data.role === 'admin'
                                                     ? 'Masuk sebagai Admin'
                                                     : isRegisteringUser
-                                                        ? 'KIRIM KODE OTP'
+                                                        ? data.otp_channel === 'whatsapp'
+                                                            ? 'KIRIM KODE OTP VIA WHATSAPP'
+                                                            : 'KIRIM KODE OTP VIA EMAIL'
                                                         : 'Masuk sebagai User'}
                                         </span>
                                         {!processing && <span>→</span>}
@@ -1466,7 +2038,7 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
                                 )}
 
                                 {/* Link Toggle Login / Register (Hanya tampil saat role User) */}
-                                {data.role === 'customer' && (
+                                {data.role === 'customer' && !isForgotMode && (
                                     <div className="mt-6 border-t border-[#E5E5E5] pt-4 text-center text-xs text-[#7A7873]">
                                         {authMode === 'login' ? (
                                             <p>

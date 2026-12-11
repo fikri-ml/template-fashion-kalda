@@ -9,9 +9,11 @@ use App\Http\Controllers\Admin\AdminMediaController;
 use App\Http\Controllers\Admin\AdminOrderController;
 use App\Http\Controllers\Admin\AdminProductController;
 use App\Http\Controllers\Admin\AdminSiteSettingController;
+use App\Http\Controllers\Admin\MessageController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BagController;
 use App\Http\Controllers\CheckoutController;
+use App\Http\Controllers\ForgotPasswordController;
 use App\Http\Controllers\StorefrontController;
 use Illuminate\Support\Facades\Route;
 
@@ -28,6 +30,15 @@ Route::post('/register/verify-otp', [AuthController::class, 'verifyRegisterOtp']
 Route::post('/register/resend-otp', [AuthController::class, 'resendRegisterOtp'])
     ->middleware('throttle:5,1,register-resend-otp')
     ->name('register.otp.resend');
+Route::post('/forgot-password/send-otp', [ForgotPasswordController::class, 'sendOtp'])
+    ->middleware('throttle:5,1,forgot-password-send-otp')
+    ->name('forgot-password.otp.send');
+Route::post('/forgot-password/verify-otp', [ForgotPasswordController::class, 'verifyOtp'])
+    ->middleware('throttle:10,1,forgot-password-verify-otp')
+    ->name('forgot-password.otp.verify');
+Route::post('/forgot-password/reset', [ForgotPasswordController::class, 'reset'])
+    ->middleware('throttle:5,1,forgot-password-reset')
+    ->name('forgot-password.reset');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 Route::prefix('bag')->name('bag.')->group(function (): void {
@@ -68,8 +79,31 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::get('/orders', [AdminOrderController::class, 'index'])->name('orders.index');
         Route::patch('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])->name('orders.status');
 
+        Route::get('/messages', [MessageController::class, 'index'])->name('messages.index');
+        Route::post('/messages', [MessageController::class, 'store'])->name('messages.store');
+        Route::patch('/messages/{template}/toggle', [MessageController::class, 'toggle'])->name('messages.toggle');
+        Route::put('/messages/{template}', [MessageController::class, 'update'])->name('messages.update');
+        Route::delete('/messages/{template}', [MessageController::class, 'destroy'])->name('messages.destroy');
+        Route::post('/messages/{template}/test', [MessageController::class, 'test'])->name('messages.test');
+
         Route::get('/settings', [AdminSiteSettingController::class, 'index'])->name('settings.index');
         Route::put('/settings', [AdminSiteSettingController::class, 'update'])->name('settings.update');
+        Route::put('/settings/email', [AdminSiteSettingController::class, 'updateEmail'])->name('settings.email.update');
+        Route::post('/settings/email/test', [AdminSiteSettingController::class, 'testEmail'])
+            ->middleware('throttle:5,1,admin-email-test')
+            ->name('settings.email.test');
+
+        Route::post('/settings/whatsapp', [AdminSiteSettingController::class, 'updateWhatsApp'])
+            ->name('settings.whatsapp.update');
+        Route::post('/settings/whatsapp/check-status', [AdminSiteSettingController::class, 'checkWhatsAppStatus'])
+            ->middleware('throttle:10,1,admin-whatsapp-status')
+            ->name('settings.whatsapp.status');
+        Route::post('/settings/whatsapp/qr', [AdminSiteSettingController::class, 'whatsAppQrCode'])
+            ->middleware('throttle:10,1,admin-whatsapp-qr')
+            ->name('settings.whatsapp.qr');
+        Route::post('/settings/whatsapp/test', [AdminSiteSettingController::class, 'testWhatsApp'])
+            ->middleware('throttle:5,1,admin-whatsapp-test')
+            ->name('settings.whatsapp.test');
 
         Route::get('/banners', [AdminBannerController::class, 'index'])->name('banners.index');
         Route::post('/banners', [AdminBannerController::class, 'store'])->name('banners.store');

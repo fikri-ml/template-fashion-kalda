@@ -1,7 +1,16 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
-export default function AdminModal({ open, onClose, title, children, maxWidth = 'max-w-2xl', busy = false }) {
+export default function AdminModal({
+    open,
+    onClose,
+    title,
+    description,
+    icon,
+    children,
+    maxWidth = 'max-w-2xl',
+    busy = false,
+}) {
     const onCloseRef = useRef(onClose);
     onCloseRef.current = onClose;
 
@@ -44,10 +53,22 @@ export default function AdminModal({ open, onClose, title, children, maxWidth = 
                 id="admin-modal"
                 className={`relative max-h-[90vh] w-full overflow-y-auto rounded-xl border border-line bg-surface shadow-[0_24px_60px_rgba(24,24,27,0.16)] ${maxWidth}`}
             >
-                <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-5 py-4 sm:px-6">
-                    <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.02em] text-ink sm:text-xl">
-                        {title}
-                    </h2>
+                <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-line bg-surface px-5 py-4 sm:px-6">
+                    <div className="flex min-w-0 items-start gap-3">
+                        {icon && (
+                            <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+                                {icon}
+                            </span>
+                        )}
+                        <div className="min-w-0">
+                            <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.02em] text-ink sm:text-xl">
+                                {title}
+                            </h2>
+                            {description && (
+                                <p className="mt-1 text-xs leading-relaxed text-muted">{description}</p>
+                            )}
+                        </div>
+                    </div>
                     <button
                         type="button"
                         onClick={onClose}

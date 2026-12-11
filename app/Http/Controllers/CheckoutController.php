@@ -49,9 +49,18 @@ class CheckoutController extends Controller
         return redirect()->route('orders.show', $order->order_number);
     }
 
-    public function show(string $orderNumber): Response
+    public function show(Request $request, string $orderNumber): Response
     {
         $order = $this->orderRepository->findByOrderNumberWithItems($orderNumber);
+
+        if ($order->user_id !== null) {
+            $user = $request->user();
+
+            abort_unless(
+                $user !== null && ($user->id === $order->user_id || $user->isAdmin()),
+                404,
+            );
+        }
 
         $shippingOptions = collect($this->cmsService->getShippingOptions(false))->keyBy('code');
         $paymentOptions = collect($this->cmsService->getPaymentOptions(false))->keyBy('code');

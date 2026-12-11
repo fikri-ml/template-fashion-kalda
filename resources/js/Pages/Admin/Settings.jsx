@@ -1,10 +1,33 @@
 import { Head, useForm } from '@inertiajs/react';
-import { FolderOpen, Plus, Trash2 } from 'lucide-react';
+import { FolderOpen, Mail, MessageCircle, Plus, Settings2, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import EmailConfigurationCard from '../../Components/EmailConfigurationCard';
 import MediaPickerModal from '../../Components/MediaPickerModal';
+import WhatsAppGatewayCard from '../../Components/WhatsAppGatewayCard';
 import AdminLayout from '../../Layouts/AdminLayout';
 
-export default function Settings({ settings = {}, shippingOptions = [], paymentOptions = [] }) {
+const TABS = [
+    { id: 'site', label: 'Site Setting', icon: Settings2 },
+    { id: 'whatsapp', label: 'Whatsapp', icon: MessageCircle },
+    { id: 'email', label: 'Email', icon: Mail },
+];
+
+const TAB_IDS = TABS.map((tab) => tab.id);
+
+function resolveTab(value) {
+    return TAB_IDS.includes(value) ? value : 'site';
+}
+
+export default function Settings({
+    tab = 'site',
+    settings = {},
+    mailSettings = {},
+    whatsAppSettings = {},
+    shippingOptions = [],
+    paymentOptions = [],
+}) {
+    const [activeTab, setActiveTab] = useState(() => resolveTab(tab));
+
     const { data, setData, put, processing, errors } = useForm({
         brand_logo: settings['brand_logo'] ?? '',
         brand_logo_file: null,
@@ -60,6 +83,30 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
     const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
     const [logoPreviewUrl, setLogoPreviewUrl] = useState('');
     const logoInputRef = useRef(null);
+
+    useEffect(() => {
+        setActiveTab(resolveTab(tab));
+    }, [tab]);
+
+    useEffect(() => {
+        const syncFromUrl = () => {
+            const value = new URLSearchParams(window.location.search).get('tab');
+            setActiveTab(resolveTab(value));
+        };
+
+        window.addEventListener('popstate', syncFromUrl);
+
+        return () => window.removeEventListener('popstate', syncFromUrl);
+    }, []);
+
+    const switchTab = (nextTab) => {
+        const next = resolveTab(nextTab);
+        setActiveTab(next);
+
+        const url = new URL(window.location.href);
+        url.searchParams.set('tab', next);
+        window.history.pushState({ tab: next }, '', url.toString());
+    };
 
     useEffect(() => {
         const file = data.brand_logo_file;
@@ -162,10 +209,52 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
     };
 
     return (
-        <AdminLayout title="Site Settings">
+        <AdminLayout
+            title="Site Settings"
+            subtitle="Pengaturan identitas brand, gateway WhatsApp Fonnte, dan server email SMTP"
+        >
             <Head title="Admin Site Settings" />
 
-            <form onSubmit={handleSubmit} className="space-y-6">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+                <div
+                    className="flex flex-wrap items-center gap-2"
+                    role="tablist"
+                    aria-label="Web settings sections"
+                >
+                    {TABS.map((tabItem) => {
+                        const Icon = tabItem.icon;
+                        const active = activeTab === tabItem.id;
+
+                        return (
+                            <button
+                                key={tabItem.id}
+                                type="button"
+                                role="tab"
+                                id={`settings-tab-${tabItem.id}`}
+                                aria-selected={active}
+                                aria-controls={`settings-panel-${tabItem.id}`}
+                                onClick={() => switchTab(tabItem.id)}
+                                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${
+                                    active
+                                        ? 'bg-[#111111] text-white shadow-sm'
+                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                                }`}
+                            >
+                                <Icon className="h-4 w-4" strokeWidth={1.8} />
+                                {tabItem.label}
+                            </button>
+                        );
+                    })}
+                </div>
+
+                <div className="mt-6">
+                    <div
+                        role="tabpanel"
+                        id="settings-panel-site"
+                        aria-labelledby="settings-tab-site"
+                        className={activeTab === 'site' ? '' : 'hidden'}
+                    >
+                        <form onSubmit={handleSubmit} className="space-y-6">
                 <section className="surface-card p-6">
                     <h2 className="text-base font-semibold text-ink">Brand &amp; Editorial Copy</h2>
                     <p className="mt-1 text-xs text-muted">
@@ -532,6 +621,27 @@ export default function Settings({ settings = {}, shippingOptions = [], paymentO
                     </button>
                 </div>
             </form>
+                    </div>
+
+                    <div
+                        role="tabpanel"
+                        id="settings-panel-whatsapp"
+                        aria-labelledby="settings-tab-whatsapp"
+                        className={activeTab === 'whatsapp' ? '' : 'hidden'}
+                    >
+                        <WhatsAppGatewayCard whatsAppSettings={whatsAppSettings} embedded />
+                    </div>
+
+                    <div
+                        role="tabpanel"
+                        id="settings-panel-email"
+                        aria-labelledby="settings-tab-email"
+                        className={activeTab === 'email' ? '' : 'hidden'}
+                    >
+                        <EmailConfigurationCard mailSettings={mailSettings} embedded />
+                    </div>
+                </div>
+            </div>
 
             <MediaPickerModal
                 open={mediaPickerOpen}

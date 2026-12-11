@@ -7,6 +7,7 @@ import {
     Images,
     KeyRound,
     LogOut,
+    Mail,
     Megaphone,
     Menu,
     Package,
@@ -22,6 +23,7 @@ const navItems = [
     { label: 'Products', href: '/admin/products', icon: Package },
     { label: 'Looks', href: '/admin/looks', icon: Images },
     { label: 'Orders', href: '/admin/orders', icon: ClipboardList },
+    { label: 'Messages', href: '/admin/messages', icon: Mail },
 ];
 
 const contentNavItems = [
@@ -239,7 +241,7 @@ function AccountDropdown({ email, url, onChangePassword, onLogout }) {
     );
 }
 
-export default function AdminLayout({ children, title }) {
+export default function AdminLayout({ children, title, subtitle }) {
     const { url, props } = usePage();
     const { auth, flash } = props;
     useFlashToasts(flash);
@@ -368,6 +370,11 @@ export default function AdminLayout({ children, title }) {
                                 <h1 className="mt-1 font-[family-name:var(--font-display)] text-2xl font-semibold tracking-[-0.03em] text-ink sm:text-3xl">
                                     {title}
                                 </h1>
+                                {subtitle && (
+                                    <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
+                                        {subtitle}
+                                    </p>
+                                )}
                             </div>
                         </div>
                     )}

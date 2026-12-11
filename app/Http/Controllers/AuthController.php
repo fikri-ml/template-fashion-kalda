@@ -51,7 +51,7 @@ class AuthController extends Controller
     {
         $otp = $this->otpService->sendRegistrationOtp($request->validated());
 
-        return back()->with('success', "Kode OTP 6 digit telah dikirim ke {$otp->email}.");
+        return back()->with('success', $this->otpDeliveryMessage($otp, false));
     }
 
     public function verifyRegisterOtp(VerifyRegistrationOtpRequest $request): RedirectResponse
@@ -64,14 +64,34 @@ class AuthController extends Controller
             (string) $validated['code'],
         );
 
-        return back()->with('success', "Akun terverifikasi. Selamat datang, {$user->name}.");
+        return back()->with('success', "Akun berhasil dibuat. Selamat datang, {$user->name}.");
     }
 
     public function resendRegisterOtp(ResendRegistrationOtpRequest $request): RedirectResponse
     {
         $otp = $this->otpService->resendRegistrationOtp((string) $request->validated()['email']);
 
-        return back()->with('success', "Kode OTP baru telah dikirim ke {$otp->email}.");
+        return back()->with('success', $this->otpDeliveryMessage($otp, true));
+    }
+
+    /**
+     * @param  array{email: string, phone: ?string, channel: string, code: string, simulated: bool}  $otp
+     */
+    private function otpDeliveryMessage(array $otp, bool $isResend): string
+    {
+        $destination = $otp['channel'] === 'whatsapp'
+            ? 'WhatsApp '.$otp['phone']
+            : 'email '.$otp['email'];
+
+        if ($otp['simulated']) {
+            $prefix = $isResend ? 'Mode simulasi lokal (kode baru).' : 'Mode simulasi lokal.';
+
+            return "{$prefix} Kode OTP Anda: {$otp['code']} — pengiriman via {$destination} belum aktif.";
+        }
+
+        $prefix = $isResend ? 'Kode OTP baru' : 'Kode OTP 6 digit';
+
+        return "{$prefix} telah dikirim ke {$destination}.";
     }
 
     public function logout(Request $request): RedirectResponse

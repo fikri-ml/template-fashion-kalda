@@ -3,10 +3,20 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Mail\MailConfigurationTestMail;
 use App\Services\CmsService;
+use App\Services\FonnteService;
+use App\Services\MailSettingsService;
 use App\Services\WebpImageService;
+use App\Services\WhatsAppSettingsService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -17,15 +27,132 @@ class AdminSiteSettingController extends Controller
     public function __construct(
         private readonly CmsService $cmsService,
         private readonly WebpImageService $webpImageService,
+        private readonly MailSettingsService $mailSettingsService,
+        private readonly WhatsAppSettingsService $whatsAppSettingsService,
+        private readonly FonnteService $fonnteService,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $tab = $request->query('tab', 'site');
+        $tab = in_array($tab, ['site', 'whatsapp', 'email'], true) ? $tab : 'site';
+
         return Inertia::render('Admin/Settings', [
-            'settings' => $this->cmsService->getAllSettings(),
+            'tab' => $tab,
+            'settings' => Arr::except($this->cmsService->getAllSettings(), [
+                ...MailSettingsService::SETTING_KEYS,
+                ...WhatsAppSettingsService::SETTING_KEYS,
+            ]),
+            'mailSettings' => $this->mailSettingsService->getFrontendSettings(),
+            'whatsAppSettings' => $this->whatsAppSettingsService->getFrontendSettings(),
             'shippingOptions' => $this->cmsService->getShippingOptions(false),
             'paymentOptions' => $this->cmsService->getPaymentOptions(false),
         ]);
+    }
+
+    public function updateEmail(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'mail_use_database' => ['boolean'],
+            'mail_preset' => ['required', 'string', Rule::in(MailSettingsService::PRESETS)],
+            'mail_mailer' => ['required', 'string', Rule::in(MailSettingsService::MAILERS)],
+            'mail_host' => ['nullable', 'required_if:mail_use_database,true', 'string', 'max:255'],
+            'mail_port' => ['required', 'integer', 'between:1,65535'],
+            'mail_encryption' => ['nullable', 'string', Rule::in([...MailSettingsService::ENCRYPTIONS, 'none', ''])],
+            'mail_username' => ['nullable', 'string', 'max:255'],
+            'mail_password' => ['nullable', 'string', 'max:255'],
+            'mail_from_address' => ['required', 'email', 'max:160'],
+            'mail_from_name' => ['required', 'string', 'max:120'],
+        ]);
+
+        $this->mailSettingsService->updateSettings($validated, $request->user()?->id);
+        $this->mailSettingsService->applyRuntimeConfiguration();
+
+        return redirect()
+            ->route('admin.settings.index', ['tab' => 'email'])
+            ->with('success', 'Email configuration saved.');
+    }
+
+    public function testEmail(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'test_email_address' => ['required', 'email', 'max:160'],
+        ]);
+
+        $recipient = (string) $validated['test_email_address'];
+
+        try {
+            $this->mailSettingsService->applyRuntimeConfiguration();
+
+            Mail::to($recipient)->send(new MailConfigurationTestMail);
+        } catch (Throwable $exception) {
+            Log::warning('Email configuration test failed.', [
+                'recipient' => $recipient,
+                'mailer' => config('mail.default'),
+                'host' => config('mail.mailers.smtp.host'),
+                'port' => config('mail.mailers.smtp.port'),
+                'error' => $exception->getMessage(),
+            ]);
+
+            return redirect()
+                ->route('admin.settings.index', ['tab' => 'email'])
+                ->with(
+                    'error',
+                    'Email uji coba gagal dikirim. '.$this->smtpErrorMessage($exception),
+                );
+        }
+
+        return redirect()
+            ->route('admin.settings.index', ['tab' => 'email'])
+            ->with('success', "Email uji coba berhasil dikirim ke {$recipient}.");
+    }
+
+    public function updateWhatsApp(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'wa_enabled' => ['boolean'],
+            'wa_sender_number' => ['required', 'string', 'max:32'],
+            'wa_api_key' => [
+                Rule::requiredIf(fn (): bool => ! $this->whatsAppSettingsService->hasApiKey()),
+                'nullable',
+                'string',
+                'max:255',
+            ],
+        ]);
+
+        $this->whatsAppSettingsService->updateSettings($validated, $request->user()?->id);
+
+        return redirect()
+            ->route('admin.settings.index', ['tab' => 'whatsapp'])
+            ->with('success', 'Konfigurasi WhatsApp berhasil disimpan.');
+    }
+
+    public function checkWhatsAppStatus(): JsonResponse
+    {
+        return response()->json($this->fonnteService->checkDeviceStatus());
+    }
+
+    public function whatsAppQrCode(): JsonResponse
+    {
+        return response()->json($this->fonnteService->getQrCode());
+    }
+
+    public function testWhatsApp(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'target' => ['required', 'string', 'max:32'],
+        ]);
+
+        $result = $this->fonnteService->sendMessage(
+            (string) $validated['target'],
+            'Uji coba pengiriman pesan WhatsApp dari KALDA Studio. Konfigurasi gateway Fonnte berhasil terhubung.',
+            'test',
+            $request->user()?->id,
+        );
+
+        return redirect()
+            ->route('admin.settings.index', ['tab' => 'whatsapp'])
+            ->with($result['success'] ? 'success' : 'error', $result['message']);
     }
 
     public function update(Request $request): RedirectResponse
@@ -173,6 +300,25 @@ class AdminSiteSettingController extends Controller
             $this->webpImageService->deleteIfUnreferenced($previousLogoPath);
         }
 
-        return back()->with('success', 'Site settings updated.');
+        return redirect()
+            ->route('admin.settings.index', ['tab' => 'site'])
+            ->with('success', 'Site settings updated.');
+    }
+
+    private function smtpErrorMessage(Throwable $exception): string
+    {
+        $message = $exception->getMessage();
+        $normalized = strtolower($message);
+
+        $isAuthError = str_contains($normalized, '535')
+            || str_contains($normalized, 'authentication')
+            || str_contains($normalized, 'username and password not accepted')
+            || str_contains($normalized, 'invalid credentials');
+
+        $prefix = $isAuthError
+            ? 'Autentikasi SMTP ditolak. Periksa Mail Username dan Mail Password. '
+            : 'Periksa Mail Host, Mail Port, dan Mail Encryption. ';
+
+        return $prefix.'Detail: '.Str::limit($message, 320);
     }
 }

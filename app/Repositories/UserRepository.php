@@ -13,6 +13,25 @@ class UserRepository
     }
 
     /**
+     * @param  array<int, string>  $phones
+     */
+    public function findByPhoneVariants(array $phones): ?User
+    {
+        if ($phones === []) {
+            return null;
+        }
+
+        return User::query()->whereIn('phone', $phones)->first();
+    }
+
+    public function updatePassword(User $user, string $password): void
+    {
+        $user->forceFill([
+            'password' => Hash::make($password),
+        ])->save();
+    }
+
+    /**
      * @param  array{name: string, email: string, password: string}  $attributes
      */
     public function createCustomer(array $attributes): User
@@ -25,12 +44,17 @@ class UserRepository
         ]);
     }
 
-    public function createVerifiedCustomer(string $name, string $email, string $passwordHash): User
-    {
+    public function createVerifiedCustomer(
+        string $name,
+        string $email,
+        string $passwordHash,
+        ?string $phone = null,
+    ): User {
         $user = new User;
         $user->forceFill([
             'name' => $name,
             'email' => $email,
+            'phone' => $phone,
             'password' => $passwordHash,
             'role' => 'customer',
             'email_verified_at' => now(),
