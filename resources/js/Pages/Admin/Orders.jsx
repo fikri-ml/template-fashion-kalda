@@ -22,11 +22,72 @@ function statusTone(status) {
     return 'bg-slate-soft text-slate';
 }
 
+function paymentBadgeMeta(order) {
+    const paymentStatus = String(order?.payment_status ?? '').toLowerCase();
+    const isCod = order?.payment_method === 'cod';
+
+    if (paymentStatus === 'paid') {
+        return {
+            label: 'Sudah Dibayar',
+            className: 'bg-olive-soft text-olive',
+        };
+    }
+
+    if (isCod) {
+        return {
+            label: 'Belum Dibayar (COD)',
+            className: 'bg-[#FEF3C7] text-[#92400E]',
+        };
+    }
+
+    if (paymentStatus === 'failed' || paymentStatus === 'expired' || paymentStatus === 'refunded') {
+        return {
+            label: labelize(paymentStatus),
+            className: 'bg-terracotta-soft text-terracotta',
+        };
+    }
+
+    return {
+        label: 'Belum Dibayar (Menunggu Midtrans)',
+        className: 'bg-[#FEF9C3] text-[#854D0E]',
+    };
+}
+
 function OrderRow({ order, orderStatuses, paymentStatuses }) {
     const [status, setStatus] = useState(order.status);
     const [paymentStatus, setPaymentStatus] = useState(order.payment_status);
     const [trackingNumber, setTrackingNumber] = useState(order.tracking_number ?? '');
     const [saving, setSaving] = useState(false);
+    const [actionBusy, setActionBusy] = useState(false);
+
+    const isCod = order.payment_method === 'cod';
+    const isPaid = String(order.payment_status ?? '').toLowerCase() === 'paid';
+    const badge = paymentBadgeMeta(order);
+
+    const handleMarkCodPaid = () => {
+        setActionBusy(true);
+        router.post(
+            `/admin/orders/${order.id}/mark-cod-paid`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => setPaymentStatus('paid'),
+                onFinish: () => setActionBusy(false),
+            },
+        );
+    };
+
+    const handleSyncMidtrans = () => {
+        setActionBusy(true);
+        router.post(
+            `/admin/orders/${order.id}/sync-payment`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setActionBusy(false),
+            },
+        );
+    };
 
     const handleUpdate = (e) => {
         e.preventDefault();
@@ -54,15 +115,22 @@ function OrderRow({ order, orderStatuses, paymentStatuses }) {
                             {order.order_number}
                         </h2>
                         <span className={`badge ${statusTone(status)}`}>{labelize(status)}</span>
-                        <span className={`badge ${statusTone(paymentStatus)}`}>
-                            Payment {labelize(paymentStatus)}
-                        </span>
+                        <span className={`badge ${badge.className}`}>{badge.label}</span>
                     </div>
                     <p className="mt-1.5 text-xs text-muted">
                         {new Date(order.created_at).toLocaleString('id-ID', {
                             dateStyle: 'medium',
                             timeStyle: 'short',
                         })}
+                        {isPaid && order.paid_at && (
+                            <span className="ml-2 text-olive">
+                                · Lunas{' '}
+                                {new Date(order.paid_at).toLocaleString('id-ID', {
+                                    dateStyle: 'medium',
+                                    timeStyle: 'short',
+                                })}
+                            </span>
+                        )}
                     </p>
                     <p className="mt-3 text-sm font-medium text-ink">{order.customer_name}</p>
                     <p className="mt-0.5 text-sm text-muted">
@@ -72,8 +140,32 @@ function OrderRow({ order, orderStatuses, paymentStatuses }) {
                         {order.shipping_address}, {order.shipping_city} {order.shipping_postal_code}
                     </p>
                     <p className="mt-1 text-xs text-muted">
-                        {labelize(order.shipping_method)} · {labelize(order.payment_method)}
+                        {labelize(order.shipping_method)} · {order.payment_type || labelize(order.payment_method)}
                     </p>
+
+                    {!isPaid && (
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                            {isCod ? (
+                                <button
+                                    type="button"
+                                    disabled={actionBusy}
+                                    onClick={handleMarkCodPaid}
+                                    className="cursor-pointer rounded-md border border-olive/30 bg-olive-soft px-3 py-1.5 text-xs font-medium text-olive transition-colors hover:bg-olive hover:text-white disabled:opacity-50"
+                                >
+                                    {actionBusy ? 'Memproses...' : 'Tandai Lunas (COD Diterima)'}
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    disabled={actionBusy}
+                                    onClick={handleSyncMidtrans}
+                                    className="cursor-pointer rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-ink disabled:opacity-50"
+                                >
+                                    {actionBusy ? 'Menyinkronkan...' : 'Sinkronisasi Midtrans'}
+                                </button>
+                            )}
+                        </div>
+                    )}
                 </div>
 
                 <form onSubmit={handleUpdate} className="flex flex-wrap items-end gap-2.5">

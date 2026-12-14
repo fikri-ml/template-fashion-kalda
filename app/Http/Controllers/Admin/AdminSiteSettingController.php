@@ -7,6 +7,8 @@ use App\Mail\MailConfigurationTestMail;
 use App\Services\CmsService;
 use App\Services\FonnteService;
 use App\Services\MailSettingsService;
+use App\Services\MidtransSettingsService;
+use App\Services\RajaOngkirSettingsService;
 use App\Services\WebpImageService;
 use App\Services\WhatsAppSettingsService;
 use Illuminate\Http\JsonResponse;
@@ -30,24 +32,66 @@ class AdminSiteSettingController extends Controller
         private readonly MailSettingsService $mailSettingsService,
         private readonly WhatsAppSettingsService $whatsAppSettingsService,
         private readonly FonnteService $fonnteService,
+        private readonly MidtransSettingsService $midtransSettingsService,
+        private readonly RajaOngkirSettingsService $rajaOngkirSettingsService,
     ) {}
 
     public function index(Request $request): Response
     {
         $tab = $request->query('tab', 'site');
-        $tab = in_array($tab, ['site', 'whatsapp', 'email'], true) ? $tab : 'site';
+        $tab = in_array($tab, ['site', 'whatsapp', 'email', 'midtrans', 'shipping'], true) ? $tab : 'site';
 
         return Inertia::render('Admin/Settings', [
             'tab' => $tab,
             'settings' => Arr::except($this->cmsService->getAllSettings(), [
                 ...MailSettingsService::SETTING_KEYS,
                 ...WhatsAppSettingsService::SETTING_KEYS,
+                ...MidtransSettingsService::SETTING_KEYS,
+                ...RajaOngkirSettingsService::SETTING_KEYS,
             ]),
             'mailSettings' => $this->mailSettingsService->getFrontendSettings(),
             'whatsAppSettings' => $this->whatsAppSettingsService->getFrontendSettings(),
+            'midtransSettings' => $this->midtransSettingsService->getFrontendSettings(),
+            'rajaOngkirSettings' => $this->rajaOngkirSettingsService->getFrontendSettings(),
+            'availableCouriers' => RajaOngkirSettingsService::AVAILABLE_COURIERS,
             'shippingOptions' => $this->cmsService->getShippingOptions(false),
             'paymentOptions' => $this->cmsService->getPaymentOptions(false),
         ]);
+    }
+
+    public function updateMidtrans(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'midtrans_active' => ['boolean'],
+            'midtrans_is_production' => ['boolean'],
+            'midtrans_client_key' => ['nullable', 'string', 'max:255'],
+            'midtrans_server_key' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $this->midtransSettingsService->updateSettings($validated, $request->user()?->id);
+
+        return redirect()
+            ->route('admin.settings.index', ['tab' => 'midtrans'])
+            ->with('success', 'Pengaturan Midtrans berhasil disimpan.');
+    }
+
+    public function updateShipping(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'rajaongkir_active' => ['boolean'],
+            'rajaongkir_api_key' => ['nullable', 'string', 'max:255'],
+            'rajaongkir_origin_id' => ['nullable', 'string', 'max:64'],
+            'rajaongkir_origin_label' => ['nullable', 'string', 'max:255'],
+            'rajaongkir_couriers' => ['nullable', 'array'],
+            'rajaongkir_couriers.*' => ['string', Rule::in(RajaOngkirSettingsService::AVAILABLE_COURIERS)],
+            'default_product_weight' => ['required', 'integer', 'min:1', 'max:100000'],
+        ]);
+
+        $this->rajaOngkirSettingsService->updateSettings($validated, $request->user()?->id);
+
+        return redirect()
+            ->route('admin.settings.index', ['tab' => 'shipping'])
+            ->with('success', 'Pengaturan ongkos kirim RajaOngkir berhasil disimpan.');
     }
 
     public function updateEmail(Request $request): RedirectResponse

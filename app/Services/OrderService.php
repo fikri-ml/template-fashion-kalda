@@ -28,8 +28,10 @@ class OrderService
      * @var array<int, string>
      */
     public const PAYMENT_STATUSES = [
+        'unpaid',
         'pending',
         'paid',
+        'expired',
         'failed',
         'refunded',
     ];
@@ -75,18 +77,25 @@ class OrderService
             ]);
         }
 
-        $shippingOptions = collect($this->cmsService->getShippingOptions(true))->keyBy('code');
-        $selectedShipping = $shippingOptions->get($validated['shipping_method']);
+        $isRajaOngkir = ($validated['shipping_method'] ?? '') === 'rajaongkir';
+        $shippingCostIdr = 0;
 
-        if ($selectedShipping === null) {
-            throw ValidationException::withMessages([
-                'shipping_method' => 'Selected shipping method is unavailable.',
-            ]);
+        if ($isRajaOngkir) {
+            $shippingCostIdr = max(0, (int) ($validated['shipping_cost'] ?? 0));
+        } else {
+            $shippingOptions = collect($this->cmsService->getShippingOptions(true))->keyBy('code');
+            $selectedShipping = $shippingOptions->get($validated['shipping_method']);
+
+            if ($selectedShipping === null) {
+                throw ValidationException::withMessages([
+                    'shipping_method' => 'Selected shipping method is unavailable.',
+                ]);
+            }
+
+            $shippingCostIdr = (int) $selectedShipping['cost_idr'];
         }
 
-        $shippingCostIdr = (int) $selectedShipping['cost_idr'];
-
-        $order = DB::transaction(function () use ($request, $validated, $bag, $shippingCostIdr): Order {
+        $order = DB::transaction(function () use ($request, $validated, $bag, $shippingCostIdr, $isRajaOngkir): Order {
             $subtotalIdr = 0;
             $preparedLines = [];
 
@@ -122,6 +131,10 @@ class OrderService
                 ];
             }
 
+            $paymentMethod = (string) $validated['payment_method'];
+            $isCod = $paymentMethod === 'cod';
+            $isMidtrans = $paymentMethod === 'midtrans';
+
             $order = $this->orderRepository->create([
                 'order_number' => $this->uniqueOrderNumber(),
                 'user_id' => $request->user()?->id,
@@ -131,10 +144,15 @@ class OrderService
                 'shipping_address' => $validated['shipping_address'],
                 'shipping_city' => $validated['shipping_city'],
                 'shipping_postal_code' => $validated['shipping_postal_code'],
-                'shipping_method' => $validated['shipping_method'],
-                'payment_method' => $validated['payment_method'],
-                'payment_status' => 'pending',
-                'status' => 'pending',
+                'shipping_method' => (string) $validated['shipping_method'],
+                'shipping_courier' => $isRajaOngkir ? ($validated['shipping_courier'] ?? null) : null,
+                'shipping_service' => $isRajaOngkir ? ($validated['shipping_service'] ?? null) : null,
+                'shipping_etd' => $isRajaOngkir ? ($validated['shipping_etd'] ?? null) : null,
+                'shipping_cost' => $isRajaOngkir ? $shippingCostIdr : 0,
+                'shipping_destination' => $isRajaOngkir ? ($validated['shipping_destination'] ?? null) : null,
+                'payment_method' => $paymentMethod,
+                'payment_status' => ($isCod || $isMidtrans) ? 'unpaid' : 'pending',
+                'status' => $isCod ? 'processing' : 'pending',
                 'subtotal_idr' => $subtotalIdr,
                 'shipping_cost_idr' => $shippingCostIdr,
                 'total_idr' => $subtotalIdr + $shippingCostIdr,
@@ -193,6 +211,14 @@ class OrderService
                 'status' => $newStatus,
                 'payment_status' => $newPaymentStatus,
             ];
+
+            if ($newPaymentStatus === 'paid' && $lockedOrder->paid_at === null) {
+                $attributes['paid_at'] = now();
+
+                if ($lockedOrder->payment_method === 'cod' && ($lockedOrder->payment_type === null || $lockedOrder->payment_type === '')) {
+                    $attributes['payment_type'] = 'COD (Tunai)';
+                }
+            }
 
             if (array_key_exists('tracking_number', $validated)) {
                 $attributes['tracking_number'] = $validated['tracking_number'];

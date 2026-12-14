@@ -18,6 +18,10 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
         ]);
 
+        $middleware->validateCsrfTokens(except: [
+            'api/midtrans/notification',
+        ]);
+
         $middleware->alias([
             'admin' => EnsureAdmin::class,
         ]);

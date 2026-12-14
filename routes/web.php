@@ -14,6 +14,8 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BagController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\ForgotPasswordController;
+use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\ShippingController;
 use App\Http\Controllers\StorefrontController;
 use Illuminate\Support\Facades\Route;
 
@@ -48,9 +50,13 @@ Route::prefix('bag')->name('bag.')->group(function (): void {
     Route::delete('/items/{key}', [BagController::class, 'destroy'])->name('items.destroy');
 });
 
+Route::get('/shipping/destinations', [ShippingController::class, 'destinations'])->name('shipping.destinations');
+Route::post('/shipping/cost', [ShippingController::class, 'cost'])->name('shipping.cost');
 Route::get('/checkout', [CheckoutController::class, 'create'])->name('checkout.create');
 Route::post('/checkout', [CheckoutController::class, 'store'])->name('checkout.store');
 Route::get('/orders/{orderNumber}', [CheckoutController::class, 'show'])->name('orders.show');
+Route::post('/orders/{orderNumber}/verify-payment', [PaymentController::class, 'verifyOrderPayment'])->name('orders.verify-payment');
+Route::post('/api/midtrans/notification', [PaymentController::class, 'notification'])->name('midtrans.notification');
 
 Route::prefix('admin')->name('admin.')->group(function (): void {
     Route::get('/login', [AdminAuthController::class, 'showLogin'])->name('login');
@@ -78,6 +84,8 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
 
         Route::get('/orders', [AdminOrderController::class, 'index'])->name('orders.index');
         Route::patch('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])->name('orders.status');
+        Route::post('/orders/{order}/mark-cod-paid', [AdminOrderController::class, 'markCodPaid'])->name('orders.mark-cod-paid');
+        Route::post('/orders/{order}/sync-payment', [AdminOrderController::class, 'syncMidtrans'])->name('orders.sync-payment');
 
         Route::get('/messages', [MessageController::class, 'index'])->name('messages.index');
         Route::post('/messages', [MessageController::class, 'store'])->name('messages.store');
@@ -88,6 +96,8 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
 
         Route::get('/settings', [AdminSiteSettingController::class, 'index'])->name('settings.index');
         Route::put('/settings', [AdminSiteSettingController::class, 'update'])->name('settings.update');
+        Route::put('/settings/midtrans', [AdminSiteSettingController::class, 'updateMidtrans'])->name('settings.midtrans.update');
+        Route::put('/settings/shipping', [AdminSiteSettingController::class, 'updateShipping'])->name('settings.shipping.update');
         Route::put('/settings/email', [AdminSiteSettingController::class, 'updateEmail'])->name('settings.email.update');
         Route::post('/settings/email/test', [AdminSiteSettingController::class, 'testEmail'])
             ->middleware('throttle:5,1,admin-email-test')

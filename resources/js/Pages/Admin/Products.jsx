@@ -20,6 +20,7 @@ const emptyProduct = () => ({
     eyebrow: "Men's footwear",
     description: '',
     price_idr: 1490000,
+    weight: 300,
     primary_image: '/images/kalda/products/sneaker-01-side.svg',
     primary_image_file: null,
     gallery_images_text: '/images/kalda/products/sneaker-01-side.svg',
@@ -122,6 +123,7 @@ export default function Products({ products = [], filters = {} }) {
             eyebrow: product.eyebrow,
             description: product.description ?? '',
             price_idr: product.price_idr,
+            weight: product.weight ?? 300,
             primary_image: product.primary_image,
             primary_image_file: null,
             gallery_images_text: existingGallery.join('\n'),
@@ -650,6 +652,21 @@ export default function Products({ products = [], filters = {} }) {
                                     required
                                 />
                                 {errors.price_idr && <p className="field-error">{errors.price_idr}</p>}
+                            </div>
+                            <div>
+                                <label htmlFor="weight" className="field-label">
+                                    Weight (gram)
+                                </label>
+                                <input
+                                    id="weight"
+                                    type="number"
+                                    min="1"
+                                    value={data.weight ?? ''}
+                                    onChange={(e) => setData('weight', e.target.value === '' ? '' : Number(e.target.value))}
+                                    className="field-input"
+                                    placeholder="300"
+                                />
+                                {errors.weight && <p className="field-error">{errors.weight}</p>}
                             </div>
                             <div>
                                 <label htmlFor="sort_order" className="field-label">

@@ -1,23 +1,173 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useToast } from '../Contexts/ToastContext';
 import StorefrontLayout from '../Layouts/StorefrontLayout';
 import { formatIdr } from '../utils/formatIdr';
+import { loadMidtransSnapScript } from '../utils/midtransSnap';
 
-export default function OrderSuccess({ order, shippingLabel, paymentLabel }) {
+function paymentBadge(order) {
+    const status = String(order?.payment_status ?? '').toLowerCase();
+    const isCod = order?.payment_method === 'cod';
+
+    if (status === 'paid') {
+        return {
+            label: 'Sudah Dibayar',
+            className: 'bg-[#EEF0EA] text-[#5C6B52] border border-[#5C6B52]/25',
+        };
+    }
+
+    if (isCod) {
+        return {
+            label: 'Belum Dibayar (COD)',
+            className: 'bg-[#FEF3C7] text-[#92400E] border border-[#F59E0B]/30',
+        };
+    }
+
+    if (status === 'failed' || status === 'expired') {
+        return {
+            label: status === 'expired' ? 'Kedaluwarsa' : 'Gagal',
+            className: 'bg-[#F7EDE8] text-[#A85C3F] border border-[#A85C3F]/25',
+        };
+    }
+
+    return {
+        label: 'Belum Dibayar',
+        className: 'bg-[#FEF9C3] text-[#854D0E] border border-[#EAB308]/30',
+    };
+}
+
+export default function OrderSuccess({ order, shippingLabel, paymentLabel, autoOpenSnap = false }) {
+    const { midtrans_active, midtrans_client_key, midtrans_is_production } = usePage().props;
+    const { toast } = useToast();
+    const [openingSnap, setOpeningSnap] = useState(false);
+    const [checkingStatus, setCheckingStatus] = useState(false);
+    const hasAutoOpenedRef = useRef(false);
+
+    const isPaid = String(order?.payment_status ?? '').toLowerCase() === 'paid';
+    const isCod = order?.payment_method === 'cod';
+    const isUnpaid = ['unpaid', 'pending'].includes(String(order?.payment_status ?? '').toLowerCase());
+    const badge = paymentBadge(order);
+
+    const canPayWithMidtrans = Boolean(
+        !isCod && midtrans_active && midtrans_client_key && order?.snap_token && isUnpaid,
+    );
+
+    const verifyPaymentStatus = useCallback(() => {
+        if (!order?.order_number || checkingStatus) {
+            return;
+        }
+
+        setCheckingStatus(true);
+        router.post(
+            `/orders/${order.order_number}/verify-payment`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setCheckingStatus(false),
+            },
+        );
+    }, [order?.order_number, checkingStatus]);
+
+    const openSnapPopup = useCallback(async () => {
+        if (!order?.snap_token || !midtrans_client_key || openingSnap) {
+            return;
+        }
+
+        setOpeningSnap(true);
+        const snap = await loadMidtransSnapScript(midtrans_client_key, midtrans_is_production);
+        setOpeningSnap(false);
+
+        if (!snap || typeof snap.pay !== 'function') {
+            toast({
+                type: 'error',
+                title: 'MIDTRANS',
+                message: 'Gagal memuat popup pembayaran Midtrans. Silakan coba lagi.',
+            });
+            return;
+        }
+
+        snap.pay(order.snap_token, {
+            onSuccess: () => {
+                toast({
+                    type: 'success',
+                    title: 'PEMBAYARAN BERHASIL',
+                    message: 'Memverifikasi status pembayaran Anda...',
+                });
+                verifyPaymentStatus();
+            },
+            onPending: () => {
+                toast({
+                    type: 'info',
+                    title: 'MENUNGGU PEMBAYARAN',
+                    message: 'Silakan selesaikan pembayaran sesuai instruksi Midtrans.',
+                });
+                router.reload({ only: ['order'] });
+            },
+            onError: () => {
+                toast({
+                    type: 'error',
+                    title: 'PEMBAYARAN GAGAL',
+                    message: 'Terjadi kendala saat memproses pembayaran.',
+                });
+            },
+        });
+    }, [order?.snap_token, midtrans_client_key, midtrans_is_production, openingSnap, toast, verifyPaymentStatus]);
+
+    useEffect(() => {
+        if (autoOpenSnap && canPayWithMidtrans && !hasAutoOpenedRef.current) {
+            hasAutoOpenedRef.current = true;
+            openSnapPopup();
+        }
+    }, [autoOpenSnap, canPayWithMidtrans, openSnapPopup]);
+
     return (
         <StorefrontLayout>
             <Head title={`Order ${order.order_number}`} />
 
             <div className="mx-auto max-w-[820px] px-6 py-12 md:py-16">
                 <div className="border border-[#E5E5E5] bg-[#FFFFFF] p-8 md:p-10">
-                    <p className="text-[10px] uppercase tracking-[0.18em] text-[#7A7873]">
-                        Order Recorded
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <p className="text-[10px] uppercase tracking-[0.18em] text-[#7A7873]">
+                            Order Recorded
+                        </p>
+                        <span className={`rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] ${badge.className}`}>
+                            {badge.label}
+                        </span>
+                    </div>
+
                     <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl md:text-5xl font-semibold uppercase tracking-tight text-[#111111]">
                         {order.order_number}
                     </h1>
                     <p className="mt-2 text-xs text-[#7A7873]">
                         Thank you, {order.customer_name}. Your order has been saved to our studio ledger.
                     </p>
+
+                    {/* Banner Pengingat COD */}
+                    {isCod && isUnpaid && (
+                        <div className="mt-6 border border-[#F59E0B]/40 bg-[#FFFBEB] px-5 py-4 text-xs leading-relaxed text-[#92400E]">
+                            <p className="font-semibold">
+                                Pesanan COD — Mohon siapkan dana tunai sebesar {formatIdr(order.total_idr)} saat kurir mengantarkan paket Anda.
+                            </p>
+                        </div>
+                    )}
+
+                    {/* Keterangan Pelunasan */}
+                    {isPaid && (
+                        <div className="mt-6 border border-[#5C6B52]/30 bg-[#EEF0EA] px-5 py-4 text-xs leading-relaxed text-[#3F4D37]">
+                            <p className="font-semibold">
+                                Sudah Dibayar · {order.payment_type || paymentLabel}
+                            </p>
+                            {order.paid_at && (
+                                <p className="mt-0.5 text-[11px]">
+                                    Tanggal pelunasan:{' '}
+                                    {new Date(order.paid_at).toLocaleString('id-ID', {
+                                        dateStyle: 'medium',
+                                        timeStyle: 'short',
+                                    })}
+                                </p>
+                            )}
+                        </div>
+                    )}
 
                     <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-6 border-y border-[#E5E5E5] py-6 text-xs">
                         <div>
@@ -43,7 +193,7 @@ export default function OrderSuccess({ order, shippingLabel, paymentLabel }) {
                                     Payment Method
                                 </p>
                                 <p className="font-medium text-[#111111]">
-                                    {paymentLabel} · <span className="uppercase">{order.payment_status}</span>
+                                    {order.payment_type || paymentLabel}
                                 </p>
                             </div>
                             <div>
@@ -93,13 +243,35 @@ export default function OrderSuccess({ order, shippingLabel, paymentLabel }) {
                         </div>
                     </div>
 
-                    <div className="mt-8 flex items-center justify-between">
+                    <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
                         <Link
                             href="/"
                             className="bg-[#111111] px-6 py-3.5 text-xs font-medium uppercase tracking-[0.14em] text-[#FFFFFF] hover:bg-[#1C1C1C]"
                         >
                             Return to Storefront
                         </Link>
+                        {!isCod && isUnpaid && (
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={verifyPaymentStatus}
+                                    disabled={checkingStatus}
+                                    className="cursor-pointer border border-[#DCDAD5] bg-[#FFFFFF] px-5 py-3.5 text-xs font-medium uppercase tracking-[0.14em] text-[#111111] transition-colors hover:border-[#111111] disabled:opacity-50"
+                                >
+                                    {checkingStatus ? 'Memeriksa...' : 'Cek Status Pembayaran'}
+                                </button>
+                                {canPayWithMidtrans && (
+                                    <button
+                                        type="button"
+                                        onClick={openSnapPopup}
+                                        disabled={openingSnap}
+                                        className="cursor-pointer border border-[#111111] bg-[#111111] px-6 py-3.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#FFFFFF] transition-colors hover:bg-[#1C1C1C] disabled:opacity-50"
+                                    >
+                                        {openingSnap ? 'Memuat Pembayaran...' : 'Bayar Sekarang'}
+                                    </button>
+                                )}
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>

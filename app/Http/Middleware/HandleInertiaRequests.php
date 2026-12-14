@@ -4,6 +4,8 @@ namespace App\Http\Middleware;
 
 use App\Services\BagService;
 use App\Services\CmsService;
+use App\Services\MidtransSettingsService;
+use App\Services\RajaOngkirSettingsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Middleware;
@@ -17,6 +19,8 @@ class HandleInertiaRequests extends Middleware
     public function __construct(
         private readonly BagService $bagService,
         private readonly CmsService $cmsService,
+        private readonly MidtransSettingsService $midtransSettingsService,
+        private readonly RajaOngkirSettingsService $rajaOngkirSettingsService,
     ) {}
 
     public function version(Request $request): ?string
@@ -48,7 +52,11 @@ class HandleInertiaRequests extends Middleware
                             'user_id',
                             'order_number',
                             'status',
+                            'payment_method',
                             'payment_status',
+                            'payment_type',
+                            'snap_token',
+                            'paid_at',
                             'total_idr',
                             'created_at',
                         ]),
@@ -58,6 +66,10 @@ class HandleInertiaRequests extends Middleware
             'siteSettings' => fn (): array => $this->cmsService->getStorefrontSitePayload(),
             'announcements' => fn () => $this->cmsService->getActiveAnnouncementBars(),
             'forgotPasswordFlash' => fn () => $request->session()->get('forgot_password'),
+            'midtrans_active' => fn (): bool => $this->midtransSettingsService->getPublicConfig()['midtrans_active'],
+            'midtrans_client_key' => fn (): string => $this->midtransSettingsService->getPublicConfig()['midtrans_client_key'],
+            'midtrans_is_production' => fn (): bool => $this->midtransSettingsService->getPublicConfig()['midtrans_is_production'],
+            'rajaongkir_active' => fn (): bool => $this->rajaOngkirSettingsService->isActive(),
             'flash' => [
                 'id' => fn (): ?string => $this->resolveFlashId($request),
                 'success' => fn () => $request->session()->get('success'),

@@ -1,11 +1,17 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useToast } from '../Contexts/ToastContext';
 import StorefrontLayout from '../Layouts/StorefrontLayout';
 import { formatIdr } from '../utils/formatIdr';
+import { loadMidtransSnapScript } from '../utils/midtransSnap';
+
+function getXsrfToken() {
+    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
+}
 
 export default function Checkout({ shippingOptions = [], paymentOptions = [] }) {
-    const { bag, auth } = usePage().props;
+    const { bag, auth, midtrans_active, midtrans_client_key, midtrans_is_production, rajaongkir_active } = usePage().props;
     const { toast } = useToast();
     const items = bag?.items ?? [];
     const subtotalIdr = bag?.subtotal_idr ?? 0;
@@ -17,10 +23,26 @@ export default function Checkout({ shippingOptions = [], paymentOptions = [] }) 
         shipping_address: '',
         shipping_city: 'Jakarta Selatan',
         shipping_postal_code: '',
-        shipping_method: shippingOptions[0]?.code ?? 'regular',
-        payment_method: paymentOptions[0]?.code ?? 'va_bca',
+        shipping_method: rajaongkir_active ? 'rajaongkir' : (shippingOptions[0]?.code ?? 'regular'),
+        shipping_courier: '',
+        shipping_service: '',
+        shipping_etd: '',
+        shipping_cost: 0,
+        shipping_destination: '',
+        payment_method: paymentOptions[0]?.code ?? 'midtrans',
         notes: '',
     });
+
+    const [destQuery, setDestQuery] = useState('');
+    const [destResults, setDestResults] = useState([]);
+    const [showDestDropdown, setShowDestDropdown] = useState(false);
+    const [searchingDest, setSearchingDest] = useState(false);
+    const [destError, setDestError] = useState('');
+    const [selectedDest, setSelectedDest] = useState(null);
+    const [courierOptions, setCourierOptions] = useState([]);
+    const [loadingCosts, setLoadingCosts] = useState(false);
+    const [costError, setCostError] = useState('');
+    const [totalWeightGrams, setTotalWeightGrams] = useState(0);
 
     useEffect(() => {
         if (!auth?.user) {
@@ -35,8 +57,110 @@ export default function Checkout({ shippingOptions = [], paymentOptions = [] }) 
         }
     }, [auth?.user?.id]);
 
+    useEffect(() => {
+        if (midtrans_active && midtrans_client_key) {
+            loadMidtransSnapScript(midtrans_client_key, midtrans_is_production);
+        }
+    }, [midtrans_active, midtrans_client_key, midtrans_is_production]);
+
+    useEffect(() => {
+        if (!rajaongkir_active) {
+            return;
+        }
+        const trimmed = destQuery.trim();
+        if (!showDestDropdown || trimmed.length < 3) {
+            setDestResults([]);
+            setDestError('');
+            return;
+        }
+
+        const timer = setTimeout(async () => {
+            setSearchingDest(true);
+            setDestError('');
+            try {
+                const res = await fetch(`/shipping/destinations?search=${encodeURIComponent(trimmed)}`, {
+                    headers: { Accept: 'application/json' },
+                });
+                const payload = await res.json();
+                if (!res.ok) {
+                    setDestError(payload.message || 'Gagal mencari wilayah tujuan.');
+                    setDestResults([]);
+                } else {
+                    setDestResults(Array.isArray(payload.data) ? payload.data : []);
+                }
+            } catch {
+                setDestError('Tidak dapat terhubung ke layanan pencarian wilayah.');
+                setDestResults([]);
+            } finally {
+                setSearchingDest(false);
+            }
+        }, 350);
+
+        return () => clearTimeout(timer);
+    }, [destQuery, showDestDropdown, rajaongkir_active]);
+
+    const handleSelectDestination = async (dest) => {
+        setSelectedDest(dest);
+        setDestQuery(dest.label);
+        setShowDestDropdown(false);
+        setDestResults([]);
+        setCourierOptions([]);
+        setCostError('');
+        setLoadingCosts(true);
+
+        setData((prev) => ({
+            ...prev,
+            shipping_method: 'rajaongkir',
+            shipping_destination: dest.label,
+            shipping_city: dest.city_name || prev.shipping_city,
+            shipping_postal_code: dest.zip_code || prev.shipping_postal_code,
+            shipping_courier: '',
+            shipping_service: '',
+            shipping_etd: '',
+            shipping_cost: 0,
+        }));
+
+        try {
+            const res = await fetch('/shipping/cost', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-XSRF-TOKEN': getXsrfToken(),
+                },
+                body: JSON.stringify({ destination_id: dest.id }),
+            });
+            const payload = await res.json();
+            if (!res.ok) {
+                setCostError(payload.message || 'Gagal menghitung ongkos kirim.');
+            } else {
+                const list = Array.isArray(payload.data) ? payload.data : [];
+                setCourierOptions(list);
+                setTotalWeightGrams(Number(payload.weight ?? 0));
+                if (list.length > 0) {
+                    const cheapest = list[0];
+                    setData((prev) => ({
+                        ...prev,
+                        shipping_method: 'rajaongkir',
+                        shipping_destination: dest.label,
+                        shipping_courier: cheapest.code,
+                        shipping_service: cheapest.service,
+                        shipping_etd: cheapest.etd ?? '',
+                        shipping_cost: Number(cheapest.cost ?? 0),
+                    }));
+                }
+            }
+        } catch {
+            setCostError('Tidak dapat menghubungi layanan hitung ongkir.');
+        } finally {
+            setLoadingCosts(false);
+        }
+    };
+
     const selectedShipping = shippingOptions.find((o) => o.code === data.shipping_method) ?? shippingOptions[0];
-    const shippingCostIdr = Number(selectedShipping?.cost_idr ?? 0);
+    const shippingCostIdr = rajaongkir_active
+        ? Number(data.shipping_cost ?? 0)
+        : Number(selectedShipping?.cost_idr ?? 0);
     const totalIdr = Number(subtotalIdr) + shippingCostIdr;
 
     const handleSubmit = (e) => {
@@ -211,38 +335,167 @@ export default function Checkout({ shippingOptions = [], paymentOptions = [] }) 
                                 <h2 className="text-xs font-medium uppercase tracking-[0.16em] text-[#111111] border-b border-[#E5E5E5] pb-3 mb-5">
                                     03. Shipping Method
                                 </h2>
-                                <div className="space-y-2.5">
-                                    {shippingOptions.map((opt) => (
-                                        <label
-                                            key={opt.code}
-                                            className={`flex cursor-pointer items-center justify-between border px-4 py-3 transition-colors ${
-                                                data.shipping_method === opt.code
-                                                    ? 'border-[#111111] bg-[#F5F5F4]'
-                                                    : 'border-[#DCDAD5] bg-[#FFFFFF]'
-                                            }`}
-                                        >
-                                            <span className="flex items-center gap-3 text-xs font-medium text-[#111111]">
-                                                <input
-                                                    type="radio"
-                                                    name="shipping_method"
-                                                    value={opt.code}
-                                                    checked={data.shipping_method === opt.code}
-                                                    onChange={(e) => setData('shipping_method', e.target.value)}
-                                                    className="accent-[#111111]"
-                                                />
-                                                {opt.label}
-                                            </span>
-                                            <span className="text-xs font-medium text-[#111111]">
-                                                {formatIdr(opt.cost_idr)}
-                                            </span>
-                                        </label>
-                                    ))}
-                                </div>
+                                {rajaongkir_active ? (
+                                    <div className="space-y-4">
+                                        <div className="relative">
+                                            <label className="block text-[11px] uppercase tracking-wider text-[#7A7873] mb-1.5">
+                                                Cari Kota / Kecamatan Tujuan
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={destQuery}
+                                                onChange={(e) => {
+                                                    setDestQuery(e.target.value);
+                                                    setShowDestDropdown(true);
+                                                }}
+                                                onFocus={() => setShowDestDropdown(true)}
+                                                placeholder="Ketik minimal 3 huruf nama kecamatan atau kota tujuan..."
+                                                className="w-full border border-[#DCDAD5] bg-[#FFFFFF] px-3.5 py-2.5 text-sm text-[#111111] focus:border-[#111111] focus:outline-none"
+                                            />
+                                            {showDestDropdown && (destQuery.trim().length >= 3 || searchingDest || destError) && (
+                                                <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto border border-[#DCDAD5] bg-[#FFFFFF] shadow-lg">
+                                                    {searchingDest && (
+                                                        <div className="px-3.5 py-2.5 text-xs text-[#7A7873]">
+                                                            Mencari wilayah tujuan...
+                                                        </div>
+                                                    )}
+                                                    {!searchingDest && destError && (
+                                                        <div className="px-3.5 py-2.5 text-xs text-red-700">
+                                                            {destError}
+                                                        </div>
+                                                    )}
+                                                    {!searchingDest && !destError && destResults.length === 0 && (
+                                                        <div className="px-3.5 py-2.5 text-xs text-[#7A7873]">
+                                                            Wilayah tujuan tidak ditemukan.
+                                                        </div>
+                                                    )}
+                                                    {!searchingDest &&
+                                                        destResults.map((item) => (
+                                                            <button
+                                                                key={item.id}
+                                                                type="button"
+                                                                onClick={() => handleSelectDestination(item)}
+                                                                className="flex w-full items-center justify-between border-b border-[#EFEFED] px-3.5 py-2.5 text-left text-xs text-[#111111] last:border-b-0 hover:bg-[#F5F5F4]"
+                                                            >
+                                                                <span>{item.label}</span>
+                                                            </button>
+                                                        ))}
+                                                </div>
+                                            )}
+                                            {errors.shipping_destination && (
+                                                <p className="mt-1 text-xs text-red-700">{errors.shipping_destination}</p>
+                                            )}
+                                        </div>
+
+                                        {selectedDest && (
+                                            <div className="space-y-2.5">
+                                                <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#7A7873]">
+                                                    <span>Pilih Layanan Pengiriman</span>
+                                                    {totalWeightGrams > 0 && <span>Berat Total: {totalWeightGrams} g</span>}
+                                                </div>
+                                                {loadingCosts && (
+                                                    <div className="border border-[#DCDAD5] bg-[#FFFFFF] px-4 py-3 text-xs text-[#7A7873]">
+                                                        Menghitung ongkos kirim...
+                                                    </div>
+                                                )}
+                                                {!loadingCosts && costError && (
+                                                    <div className="border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+                                                        {costError}
+                                                    </div>
+                                                )}
+                                                {!loadingCosts && !costError && courierOptions.length === 0 && (
+                                                    <div className="border border-[#DCDAD5] bg-[#FFFFFF] px-4 py-3 text-xs text-[#7A7873]">
+                                                        Tidak ada layanan pengiriman tersedia untuk tujuan ini.
+                                                    </div>
+                                                )}
+                                                {!loadingCosts &&
+                                                    courierOptions.map((opt, idx) => {
+                                                        const isSelected =
+                                                            data.shipping_courier === opt.code &&
+                                                            data.shipping_service === opt.service;
+                                                        return (
+                                                            <label
+                                                                key={`${opt.code}-${opt.service}-${idx}`}
+                                                                className={`flex cursor-pointer items-center justify-between border px-4 py-3 transition-colors ${
+                                                                    isSelected
+                                                                        ? 'border-[#111111] bg-[#F5F5F4]'
+                                                                        : 'border-[#DCDAD5] bg-[#FFFFFF]'
+                                                                }`}
+                                                            >
+                                                                <span className="flex items-center gap-3 text-xs text-[#111111]">
+                                                                    <input
+                                                                        type="radio"
+                                                                        name="rajaongkir_service"
+                                                                        checked={isSelected}
+                                                                        onChange={() =>
+                                                                            setData((prev) => ({
+                                                                                ...prev,
+                                                                                shipping_method: 'rajaongkir',
+                                                                                shipping_courier: opt.code,
+                                                                                shipping_service: opt.service,
+                                                                                shipping_etd: opt.etd ?? '',
+                                                                                shipping_cost: Number(opt.cost ?? 0),
+                                                                            }))
+                                                                        }
+                                                                        className="accent-[#111111]"
+                                                                    />
+                                                                    <span>
+                                                                        <span className="font-medium">
+                                                                            {opt.code} - {opt.service}
+                                                                        </span>
+                                                                        {opt.etd && (
+                                                                            <span className="ml-2 text-[11px] text-[#7A7873]">
+                                                                                (Estimasi {opt.etd})
+                                                                            </span>
+                                                                        )}
+                                                                    </span>
+                                                                </span>
+                                                                <span className="text-xs font-medium text-[#111111]">
+                                                                    {formatIdr(opt.cost)}
+                                                                </span>
+                                                            </label>
+                                                        );
+                                                    })}
+                                                {errors.shipping_courier && (
+                                                    <p className="mt-1 text-xs text-red-700">{errors.shipping_courier}</p>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <div className="space-y-2.5">
+                                        {shippingOptions.map((opt) => (
+                                            <label
+                                                key={opt.code}
+                                                className={`flex cursor-pointer items-center justify-between border px-4 py-3 transition-colors ${
+                                                    data.shipping_method === opt.code
+                                                        ? 'border-[#111111] bg-[#F5F5F4]'
+                                                        : 'border-[#DCDAD5] bg-[#FFFFFF]'
+                                                }`}
+                                            >
+                                                <span className="flex items-center gap-3 text-xs font-medium text-[#111111]">
+                                                    <input
+                                                        type="radio"
+                                                        name="shipping_method"
+                                                        value={opt.code}
+                                                        checked={data.shipping_method === opt.code}
+                                                        onChange={(e) => setData('shipping_method', e.target.value)}
+                                                        className="accent-[#111111]"
+                                                    />
+                                                    {opt.label}
+                                                </span>
+                                                <span className="text-xs font-medium text-[#111111]">
+                                                    {formatIdr(opt.cost_idr)}
+                                                </span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                )}
                             </section>
 
                             <section>
                                 <h2 className="text-xs font-medium uppercase tracking-[0.16em] text-[#111111] border-b border-[#E5E5E5] pb-3 mb-5">
-                                    04. Payment Method (Simulation)
+                                    04. Payment Method
                                 </h2>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                     {paymentOptions.map((opt) => (

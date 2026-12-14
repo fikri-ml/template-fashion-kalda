@@ -82,6 +82,7 @@ class AdminProductController extends Controller
             'eyebrow' => ['required', 'string', 'max:80'],
             'description' => ['nullable', 'string', 'max:2000'],
             'price_idr' => ['required', 'integer', 'min:1000'],
+            'weight' => ['nullable', 'integer', 'min:1'],
             'primary_image' => ['nullable', 'string', 'max:255'],
             'primary_media_id' => ['nullable', 'integer', 'exists:media_assets,id'],
             'primary_image_file' => ['nullable', 'file', 'mimes:jpeg,jpg,png,webp,gif,svg', 'max:10240'],

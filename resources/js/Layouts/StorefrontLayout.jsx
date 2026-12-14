@@ -1220,16 +1220,36 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
                                                         {order.status}
                                                     </span>
                                                     <span
-                                                        className={`rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] ${
+                                                        className={`rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] ${
                                                             order.payment_status === 'paid'
-                                                                ? 'bg-[#111111] text-[#F5F5F4]'
-                                                                : 'border border-[#DCD9D2] bg-[#F5F5F4] text-[#7A7873]'
+                                                                ? 'bg-[#EEF0EA] text-[#5C6B52]'
+                                                                : order.payment_method === 'cod'
+                                                                  ? 'bg-[#FEF3C7] text-[#92400E]'
+                                                                  : 'border border-[#DCD9D2] bg-[#FEF9C3] text-[#854D0E]'
                                                         }`}
                                                     >
-                                                        {order.payment_status}
+                                                        {order.payment_status === 'paid'
+                                                            ? 'Sudah Dibayar'
+                                                            : order.payment_method === 'cod'
+                                                              ? 'Belum Dibayar (COD)'
+                                                              : 'Belum Dibayar'}
                                                     </span>
                                                 </div>
                                             </div>
+
+                                            {order.payment_method === 'cod' && order.payment_status !== 'paid' && (
+                                                <div className="rounded-xl border border-[#F59E0B]/40 bg-[#FFFBEB] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#92400E]">
+                                                    Pesanan COD — Mohon siapkan dana tunai sebesar{' '}
+                                                    <strong>{formatIdr(order.total_idr)}</strong> saat kurir mengantarkan paket Anda.
+                                                </div>
+                                            )}
+
+                                            {order.payment_status === 'paid' && (
+                                                <p className="text-[11px] text-[#5C6B52]">
+                                                    Sudah Dibayar · {order.payment_type || order.payment_method}
+                                                    {order.paid_at ? ` · ${formatOrderDate(order.paid_at)}` : ''}
+                                                </p>
+                                            )}
 
                                             {/* Rincian Item */}
                                             {Array.isArray(order.items) && order.items.length > 0 && (

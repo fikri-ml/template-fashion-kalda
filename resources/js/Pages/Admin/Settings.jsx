@@ -1,8 +1,10 @@
 import { Head, useForm } from '@inertiajs/react';
-import { FolderOpen, Mail, MessageCircle, Plus, Settings2, Trash2 } from 'lucide-react';
+import { CreditCard, FolderOpen, Mail, MessageCircle, Plus, Settings2, Trash2, Truck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import EmailConfigurationCard from '../../Components/EmailConfigurationCard';
 import MediaPickerModal from '../../Components/MediaPickerModal';
+import MidtransConfigurationCard from '../../Components/MidtransConfigurationCard';
+import ShippingConfigurationCard from '../../Components/ShippingConfigurationCard';
 import WhatsAppGatewayCard from '../../Components/WhatsAppGatewayCard';
 import AdminLayout from '../../Layouts/AdminLayout';
 
@@ -10,6 +12,8 @@ const TABS = [
     { id: 'site', label: 'Site Setting', icon: Settings2 },
     { id: 'whatsapp', label: 'Whatsapp', icon: MessageCircle },
     { id: 'email', label: 'Email', icon: Mail },
+    { id: 'midtrans', label: 'Payment / Midtrans', icon: CreditCard },
+    { id: 'shipping', label: 'Shipping / Ongkir', icon: Truck },
 ];
 
 const TAB_IDS = TABS.map((tab) => tab.id);
@@ -23,6 +27,9 @@ export default function Settings({
     settings = {},
     mailSettings = {},
     whatsAppSettings = {},
+    midtransSettings = {},
+    rajaOngkirSettings = {},
+    availableCouriers = [],
     shippingOptions = [],
     paymentOptions = [],
 }) {
@@ -639,6 +646,27 @@ export default function Settings({
                         className={activeTab === 'email' ? '' : 'hidden'}
                     >
                         <EmailConfigurationCard mailSettings={mailSettings} embedded />
+                    </div>
+
+                    <div
+                        role="tabpanel"
+                        id="settings-panel-midtrans"
+                        aria-labelledby="settings-tab-midtrans"
+                        className={activeTab === 'midtrans' ? '' : 'hidden'}
+                    >
+                        <MidtransConfigurationCard midtransSettings={midtransSettings} />
+                    </div>
+
+                    <div
+                        role="tabpanel"
+                        id="settings-panel-shipping"
+                        aria-labelledby="settings-tab-shipping"
+                        className={activeTab === 'shipping' ? '' : 'hidden'}
+                    >
+                        <ShippingConfigurationCard
+                            rajaOngkirSettings={rajaOngkirSettings}
+                            availableCouriers={availableCouriers}
+                        />
                     </div>
                 </div>
             </div>

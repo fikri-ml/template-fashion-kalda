@@ -20,6 +20,7 @@ class Product extends Model
         'eyebrow',
         'description',
         'price_idr',
+        'weight',
         'primary_image',
         'primary_media_id',
         'gallery_images',
@@ -32,6 +33,7 @@ class Product extends Model
     {
         return [
             'price_idr' => 'integer',
+            'weight' => 'integer',
             'primary_media_id' => 'integer',
             'gallery_images' => 'array',
             'is_featured_sneaker' => 'boolean',

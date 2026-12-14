@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Services\MidtransService;
 use App\Services\OrderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,10 @@ class AdminOrderController extends Controller
 
     public const PAYMENT_STATUSES = OrderService::PAYMENT_STATUSES;
 
-    public function __construct(private readonly OrderService $orderService) {}
+    public function __construct(
+        private readonly OrderService $orderService,
+        private readonly MidtransService $midtransService,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -47,5 +51,27 @@ class AdminOrderController extends Controller
         $updated = $this->orderService->updateStatus($order, $validated);
 
         return back()->with('success', "Order {$updated->order_number} updated.");
+    }
+
+    public function markCodPaid(Order $order): RedirectResponse
+    {
+        if ($order->payment_method !== 'cod') {
+            return back()->with('error', 'Hanya pesanan COD yang dapat ditandai lunas melalui aksi ini.');
+        }
+
+        $order->forceFill([
+            'payment_status' => 'paid',
+            'payment_type' => $order->payment_type ?: 'COD (Tunai)',
+            'paid_at' => $order->paid_at ?? now(),
+        ])->save();
+
+        return back()->with('success', "Pesanan COD {$order->order_number} ditandai Sudah Dibayar.");
+    }
+
+    public function syncMidtrans(Order $order): RedirectResponse
+    {
+        $result = $this->midtransService->syncOrderStatus($order);
+
+        return back()->with($result['success'] ? 'success' : 'error', $result['message']);
     }
 }
