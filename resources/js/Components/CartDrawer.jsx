@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 import { useCart } from '../Contexts/CartContext';
 import { useLanguage } from '../Contexts/LanguageContext';
@@ -24,6 +24,7 @@ const getSizeOptions = (item) => {
 };
 
 export default function CartDrawer() {
+    const { auth } = usePage().props;
     const { t } = useLanguage();
     const {
         items,
@@ -32,6 +33,7 @@ export default function CartDrawer() {
         isOpen,
         pendingKey,
         closeCart,
+        requireLoginForPurchase,
         updateQuantity,
         updateItemSize,
         removeItem,
@@ -226,7 +228,15 @@ export default function CartDrawer() {
                         </p>
                         <Link
                             href="/checkout"
-                            onClick={closeCart}
+                            onClick={(e) => {
+                                if (!auth?.member) {
+                                    e.preventDefault();
+                                    closeCart();
+                                    requireLoginForPurchase({ type: 'checkout', url: '/checkout' });
+                                    return;
+                                }
+                                closeCart();
+                            }}
                             className="mt-4 flex w-full items-center justify-between rounded-none bg-[#111111] px-5 py-4 text-xs font-medium uppercase tracking-[0.18em] text-[#F8F8F6] transition-opacity hover:opacity-85"
                         >
                             <span>{t.cart.proceedCheckout}</span>
@@ -236,6 +246,13 @@ export default function CartDrawer() {
                             href={buildWhatsAppCheckoutUrl()}
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={(e) => {
+                                if (!auth?.member) {
+                                    e.preventDefault();
+                                    closeCart();
+                                    requireLoginForPurchase({ type: 'checkout', url: '/checkout' });
+                                }
+                            }}
                             className="mt-2.5 flex w-full items-center justify-between rounded-none border border-black/30 bg-transparent px-5 py-3 font-mono text-[11px] uppercase tracking-[0.16em] text-[#111111] transition-colors hover:border-black hover:bg-black/5"
                         >
                             <span>{t.cart.checkoutWa}</span>

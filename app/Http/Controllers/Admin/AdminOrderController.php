@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Services\CmsService;
 use App\Services\MidtransService;
 use App\Services\OrderService;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -21,6 +23,7 @@ class AdminOrderController extends Controller
     public function __construct(
         private readonly OrderService $orderService,
         private readonly MidtransService $midtransService,
+        private readonly CmsService $cmsService,
     ) {}
 
     public function index(Request $request): Response
@@ -73,5 +76,23 @@ class AdminOrderController extends Controller
         $result = $this->midtransService->syncOrderStatus($order);
 
         return back()->with($result['success'] ? 'success' : 'error', $result['message']);
+    }
+
+    public function receipt(Order $order): View
+    {
+        $order->load('items');
+        $settings = $this->cmsService->getAllSettings();
+
+        $storeName = trim((string) ($settings['brand.name'] ?? '')) ?: 'KALDA Studio';
+        $storeLocation = trim((string) ($settings['brand.location_label'] ?? ''));
+        $storeContact = trim((string) ($settings['contact.whatsapp_display'] ?? ($settings['contact.whatsapp_number'] ?? '')));
+
+        return view('admin.orders.receipt', [
+            'order' => $order,
+            'storeName' => $storeName,
+            'storeLocation' => $storeLocation,
+            'storeContact' => $storeContact,
+            'printedAt' => now(),
+        ]);
     }
 }

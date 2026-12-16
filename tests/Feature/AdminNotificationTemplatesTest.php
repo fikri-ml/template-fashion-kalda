@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Mail\AdminDirectMail;
 use App\Mail\OtpMail;
+use App\Models\Member;
 use App\Models\NotificationTemplate;
 use App\Models\User;
 use App\Services\WhatsAppSettingsService;
@@ -44,7 +45,7 @@ class AdminNotificationTemplatesTest extends TestCase
 
         $this->assertDatabaseCount('notification_templates', 0);
 
-        $customer = User::where('email', 'customer@kalda.id')->firstOrFail();
+        $customer = Member::where('email', 'customer@kalda.id')->firstOrFail();
 
         $this->post('/forgot-password/send-otp', [
             'identifier' => $customer->email,
@@ -130,7 +131,7 @@ class AdminNotificationTemplatesTest extends TestCase
             ->assertSessionHas('success');
 
         // Trigger forgot password OTP via email -> uses updated template
-        $customer = User::where('email', 'customer@kalda.id')->firstOrFail();
+        $customer = Member::where('email', 'customer@kalda.id')->firstOrFail();
 
         $this->post('/forgot-password/send-otp', [
             'identifier' => $customer->email,

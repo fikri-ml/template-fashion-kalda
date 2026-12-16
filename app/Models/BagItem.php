@@ -12,6 +12,7 @@ class BagItem extends Model
 
     protected $fillable = [
         'user_id',
+        'member_id',
         'product_variant_id',
         'quantity',
     ];
@@ -20,6 +21,7 @@ class BagItem extends Model
     {
         return [
             'user_id' => 'integer',
+            'member_id' => 'integer',
             'product_variant_id' => 'integer',
             'quantity' => 'integer',
         ];
@@ -28,6 +30,11 @@ class BagItem extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function member(): BelongsTo
+    {
+        return $this->belongsTo(Member::class);
     }
 
     public function variant(): BelongsTo

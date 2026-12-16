@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Look;
+use App\Models\Member;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -18,6 +19,8 @@ class CheckoutAndAdminTest extends TestCase
     public function test_checkout_fails_when_bag_is_empty(): void
     {
         $this->seed();
+        $customer = Member::where('email', 'customer@kalda.id')->firstOrFail();
+        $this->actingAs($customer, 'member');
 
         $this->post('/checkout', [
             'customer_name' => 'Budi Santoso',
@@ -34,6 +37,8 @@ class CheckoutAndAdminTest extends TestCase
     public function test_checkout_fails_when_variant_stock_is_insufficient(): void
     {
         $this->seed();
+        $customer = Member::where('email', 'customer@kalda.id')->firstOrFail();
+        $this->actingAs($customer, 'member');
 
         $variant = ProductVariant::where('stock', '>', 0)->firstOrFail();
 
@@ -62,6 +67,8 @@ class CheckoutAndAdminTest extends TestCase
     public function test_checkout_creates_order_decrements_stock_and_clears_bag(): void
     {
         $this->seed();
+        $customer = Member::where('email', 'customer@kalda.id')->firstOrFail();
+        $this->actingAs($customer, 'member');
 
         $sneaker = Product::where('is_featured_sneaker', true)->firstOrFail();
         $variant = $sneaker->variants()->where('stock', '>=', 3)->firstOrFail();
@@ -116,15 +123,16 @@ class CheckoutAndAdminTest extends TestCase
         $this->get('/admin/looks')->assertRedirect('/admin/login');
         $this->get('/admin/orders')->assertRedirect('/admin/login');
 
-        $customer = User::where('email', 'customer@kalda.id')->firstOrFail();
+        $customer = User::factory()->create(['role' => 'customer']);
         $this->actingAs($customer)->get('/admin/products')->assertStatus(403);
+        $this->post('/admin/logout');
 
         // Customer cannot sign in on admin login
         $this->post('/admin/login', [
-            'email' => 'customer@kalda.id',
-            'password' => 'KaldaCustomer2026!',
+            'email' => $customer->email,
+            'password' => 'password',
         ])->assertSessionHasErrors('email');
-        $this->assertGuest();
+        $this->assertGuest('web');
 
         // Admin signs in cleanly
         $this->post('/admin/login', [

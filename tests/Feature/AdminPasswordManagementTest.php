@@ -70,7 +70,10 @@ class AdminPasswordManagementTest extends TestCase
         $this->seed();
         Notification::fake();
 
-        $customer = User::where('email', 'customer@kalda.id')->firstOrFail();
+        $customer = User::factory()->create([
+            'role' => 'customer',
+            'password' => Hash::make('KaldaCustomer2026!'),
+        ]);
 
         $this->from('/admin/forgot-password')
             ->post('/admin/forgot-password', ['email' => $customer->email])
@@ -102,7 +105,10 @@ class AdminPasswordManagementTest extends TestCase
     {
         $this->seed();
 
-        $customer = User::where('email', 'customer@kalda.id')->firstOrFail();
+        $customer = User::factory()->create([
+            'role' => 'customer',
+            'password' => Hash::make('KaldaCustomer2026!'),
+        ]);
         $token = Password::broker()->createToken($customer);
 
         $this->post('/admin/reset-password', [

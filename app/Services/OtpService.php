@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\Mail\OtpMail;
-use App\Models\User;
-use App\Repositories\UserRepository;
+use App\Models\Member;
+use App\Repositories\MemberRepository;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -28,7 +28,7 @@ class OtpService
     private const CACHE_PREFIX = 'register-otp:';
 
     public function __construct(
-        private readonly UserRepository $userRepository,
+        private readonly MemberRepository $memberRepository,
         private readonly MailSettingsService $mailSettingsService,
         private readonly FonnteService $fonnteService,
         private readonly WhatsAppSettingsService $whatsAppSettingsService,
@@ -49,6 +49,12 @@ class OtpService
         if ($channel === 'whatsapp' && $phone === null) {
             throw ValidationException::withMessages([
                 'phone' => 'Nomor WhatsApp wajib diisi jika memilih pengiriman OTP via WhatsApp.',
+            ]);
+        }
+
+        if ($phone !== null && $this->memberRepository->findByPhoneVariants(AuthService::phoneVariants($phone)) !== null) {
+            throw ValidationException::withMessages([
+                'phone' => 'Nomor WhatsApp ini sudah terdaftar. Silakan masuk menggunakan akun Anda.',
             ]);
         }
 
@@ -82,7 +88,7 @@ class OtpService
     {
         $normalizedEmail = strtolower(trim($email));
 
-        if ($this->userRepository->findByEmail($normalizedEmail) !== null) {
+        if ($this->memberRepository->findByEmail($normalizedEmail) !== null) {
             throw ValidationException::withMessages([
                 'email' => 'Email ini sudah terdaftar. Silakan masuk menggunakan akun Anda.',
             ]);
@@ -127,7 +133,7 @@ class OtpService
         ];
     }
 
-    public function verifyRegistrationOtp(Request $request, string $email, string $code): User
+    public function verifyRegistrationOtp(Request $request, string $email, string $code): Member
     {
         $normalizedEmail = strtolower(trim($email));
         $payload = $this->getPayload($normalizedEmail);
@@ -167,14 +173,14 @@ class OtpService
             ]);
         }
 
-        $user = DB::transaction(function () use ($payload, $normalizedEmail): User {
-            if ($this->userRepository->findByEmail($normalizedEmail) !== null) {
+        $member = DB::transaction(function () use ($payload, $normalizedEmail): Member {
+            if ($this->memberRepository->findByEmail($normalizedEmail) !== null) {
                 throw ValidationException::withMessages([
                     'email' => 'Email ini sudah terdaftar.',
                 ]);
             }
 
-            return $this->userRepository->createVerifiedCustomer(
+            return $this->memberRepository->createVerified(
                 (string) $payload['name'],
                 $normalizedEmail,
                 (string) $payload['password_hash'],
@@ -184,10 +190,10 @@ class OtpService
 
         Cache::forget($this->cacheKey($normalizedEmail));
 
-        Auth::login($user);
-        $request->session()->regenerate();
+        Auth::guard('member')->login($member);
+        $request->session()->regenerate(false);
 
-        return $user;
+        return $member;
     }
 
     /**

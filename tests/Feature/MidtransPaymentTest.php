@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Member;
 use App\Models\Order;
 use App\Models\ProductVariant;
 use App\Models\User;
@@ -55,6 +56,8 @@ class MidtransPaymentTest extends TestCase
     public function test_checkout_creates_midtrans_snap_token_when_active(): void
     {
         $this->seed();
+        $customer = Member::where('email', 'customer@kalda.id')->firstOrFail();
+        $this->actingAs($customer, 'member');
 
         app(MidtransSettingsService::class)->updateSettings([
             'midtrans_active' => true,
@@ -182,13 +185,14 @@ class MidtransPaymentTest extends TestCase
         Http::fake();
 
         $variant = ProductVariant::where('stock', '>', 0)->firstOrFail();
+        $customer = Member::where('email', 'customer@kalda.id')->firstOrFail();
 
-        $this->post('/bag/items', [
+        $this->actingAs($customer, 'member')->post('/bag/items', [
             'product_variant_id' => $variant->id,
             'quantity' => 1,
         ])->assertRedirect();
 
-        $this->post('/checkout', [
+        $this->actingAs($customer, 'member')->post('/checkout', [
             'customer_name' => 'Raka COD',
             'customer_email' => 'raka@kalda.id',
             'customer_phone' => '081234567890',
@@ -213,7 +217,7 @@ class MidtransPaymentTest extends TestCase
                 ->where('autoOpenSnap', false)
             );
 
-        $this->actingAs($admin)
+        $this->actingAs($admin, 'web')
             ->post("/admin/orders/{$order->id}/mark-cod-paid")
             ->assertRedirect()
             ->assertSessionHas('success');
@@ -228,7 +232,7 @@ class MidtransPaymentTest extends TestCase
     {
         $this->seed();
         $admin = User::where('email', 'admin@kalda.id')->firstOrFail();
-        $customer = User::where('email', 'customer@kalda.id')->firstOrFail();
+        $customer = Member::where('email', 'customer@kalda.id')->firstOrFail();
 
         app(MidtransSettingsService::class)->updateSettings([
             'midtrans_active' => true,
@@ -239,7 +243,7 @@ class MidtransPaymentTest extends TestCase
 
         $order = Order::create([
             'order_number' => 'KLD-20261214-SYNC1',
-            'user_id' => $customer->id,
+            'member_id' => $customer->id,
             'customer_name' => $customer->name,
             'customer_email' => $customer->email,
             'customer_phone' => '081234567890',
@@ -263,7 +267,7 @@ class MidtransPaymentTest extends TestCase
             ], 200),
         ]);
 
-        $this->actingAs($customer)
+        $this->actingAs($customer, 'member')
             ->post("/orders/{$order->order_number}/verify-payment")
             ->assertRedirect()
             ->assertSessionHas('success');
@@ -273,7 +277,7 @@ class MidtransPaymentTest extends TestCase
         $this->assertSame('QRIS', $order->payment_type);
         $this->assertNotNull($order->paid_at);
 
-        $this->actingAs($admin)
+        $this->actingAs($admin, 'web')
             ->post("/admin/orders/{$order->id}/sync-payment")
             ->assertRedirect()
             ->assertSessionHas('success');

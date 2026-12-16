@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Look;
+use App\Models\Member;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -35,6 +36,8 @@ class StorefrontAndBagTest extends TestCase
     public function test_bag_add_item_rejects_out_of_stock_and_accepts_in_stock(): void
     {
         $this->seed();
+        $member = Member::where('email', 'customer@kalda.id')->firstOrFail();
+        $this->actingAs($member, 'member');
 
         $outOfStock = ProductVariant::where('stock', 0)->firstOrFail();
 
@@ -61,6 +64,8 @@ class StorefrontAndBagTest extends TestCase
     public function test_bag_add_look_adds_all_pieces_of_look(): void
     {
         $this->seed();
+        $member = Member::where('email', 'customer@kalda.id')->firstOrFail();
+        $this->actingAs($member, 'member');
 
         $look = Look::with('items')->where('code', '01')->firstOrFail();
         $expectedCount = $look->items->count();
@@ -76,6 +81,8 @@ class StorefrontAndBagTest extends TestCase
     public function test_bag_update_quantity_swap_size_and_remove_item(): void
     {
         $this->seed();
+        $member = Member::where('email', 'customer@kalda.id')->firstOrFail();
+        $this->actingAs($member, 'member');
 
         $sneaker = Product::where('is_featured_sneaker', true)->firstOrFail();
         $variants = $sneaker->variants()->where('stock', '>', 1)->take(2)->get();
@@ -122,6 +129,8 @@ class StorefrontAndBagTest extends TestCase
     public function test_bag_size_change_merges_quantity_when_target_size_already_exists(): void
     {
         $this->seed();
+        $member = Member::where('email', 'customer@kalda.id')->firstOrFail();
+        $this->actingAs($member, 'member');
 
         $sneaker = Product::where('is_featured_sneaker', true)->firstOrFail();
         $variants = $sneaker->variants()->where('stock', '>=', 3)->take(2)->get();

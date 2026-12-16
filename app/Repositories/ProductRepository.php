@@ -17,6 +17,7 @@ class ProductRepository
     {
         return Product::query()
             ->where('is_active', true)
+            ->where('category', 'footwear')
             ->where('is_featured_sneaker', true)
             ->orderBy('sort_order')
             ->with([

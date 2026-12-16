@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\EnsureAdmin;
 use App\Models\Look;
+use App\Models\LookItem;
+use App\Models\Member;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
@@ -27,11 +29,12 @@ class KaldaFoundationTest extends TestCase
         $this->seed();
         $this->seed(); // verify idempotency
 
-        $this->assertSame(2, User::count());
+        $this->assertSame(1, User::count());
+        $this->assertSame(1, Member::count());
         $this->assertSame(19, Product::count());
         $this->assertSame(7, Product::where('is_featured_sneaker', true)->count());
         $this->assertSame(6, Look::count());
-        $this->assertGreaterThanOrEqual(18, \App\Models\LookItem::count());
+        $this->assertGreaterThanOrEqual(18, LookItem::count());
         $this->assertGreaterThan(0, ProductVariant::where('stock', 0)->count());
 
         $looks = Look::with(['items.product.variants', 'items.defaultVariant'])->get();
@@ -63,7 +66,7 @@ class KaldaFoundationTest extends TestCase
         $this->get('/_test-admin-only')->assertRedirect('/admin/login');
 
         // Customer receives 403
-        $customer = User::where('email', 'customer@kalda.id')->firstOrFail();
+        $customer = User::factory()->create(['role' => 'customer']);
         $this->actingAs($customer)->get('/_test-admin-only')->assertStatus(403);
 
         // Admin passes

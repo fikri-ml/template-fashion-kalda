@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Mail\OtpMail;
+use App\Models\Member;
 use App\Models\User;
+use App\Repositories\MemberRepository;
 use App\Repositories\UserRepository;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
@@ -30,6 +32,7 @@ class ForgotPasswordOtpService
 
     public function __construct(
         private readonly UserRepository $userRepository,
+        private readonly MemberRepository $memberRepository,
         private readonly MailSettingsService $mailSettingsService,
         private readonly FonnteService $fonnteService,
         private readonly WhatsAppSettingsService $whatsAppSettingsService,
@@ -170,7 +173,7 @@ class ForgotPasswordOtpService
         ];
     }
 
-    public function resetPassword(string $identifier, string $resetToken, string $password): User
+    public function resetPassword(string $identifier, string $resetToken, string $password): User|Member
     {
         $user = $this->findUserByIdentifier($identifier);
         $tokenPayload = Cache::get($this->tokenCacheKey($resetToken));
@@ -191,14 +194,18 @@ class ForgotPasswordOtpService
             ]);
         }
 
-        $this->userRepository->updatePassword($user, $password);
+        if ($user instanceof Member) {
+            $this->memberRepository->updatePassword($user, $password);
+        } else {
+            $this->userRepository->updatePassword($user, $password);
+        }
 
         Cache::forget($this->tokenCacheKey($resetToken));
 
         return $user;
     }
 
-    private function findUserByIdentifier(string $identifier): ?User
+    private function findUserByIdentifier(string $identifier): User|Member|null
     {
         $trimmed = trim($identifier);
 
@@ -207,12 +214,16 @@ class ForgotPasswordOtpService
         }
 
         if (str_contains($trimmed, '@')) {
-            return $this->userRepository->findByEmail(strtolower($trimmed));
+            $email = strtolower($trimmed);
+
+            return $this->memberRepository->findByEmail($email)
+                ?? $this->userRepository->findByEmail($email);
         }
 
         $variants = $this->phoneVariants($trimmed);
 
-        return $this->userRepository->findByPhoneVariants($variants);
+        return $this->memberRepository->findByPhoneVariants($variants)
+            ?? $this->userRepository->findByPhoneVariants($variants);
     }
 
     /**
@@ -241,7 +252,7 @@ class ForgotPasswordOtpService
         return array_values(array_unique(array_filter($variants)));
     }
 
-    private function dispatchOtp(string $channel, User $user, ?string $phone, string $code): bool
+    private function dispatchOtp(string $channel, User|Member $user, ?string $phone, string $code): bool
     {
         $recipient = [
             'id' => $user->id,

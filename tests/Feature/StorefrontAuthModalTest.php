@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\BagItem;
+use App\Models\Member;
 use App\Models\ProductVariant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -13,85 +14,112 @@ class StorefrontAuthModalTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_customer_can_login_via_modal_endpoint_and_merge_guest_bag(): void
+    public function test_customer_can_login_via_modal_endpoint_and_persist_bag(): void
     {
         $this->seed();
 
         $variant = ProductVariant::where('stock', '>=', 3)->firstOrFail();
 
-        // Guest adds item to bag
+        // Guest cannot add to bag before login
         $this->post('/bag/items', [
             'product_variant_id' => $variant->id,
             'quantity' => 2,
-        ])->assertRedirect();
+        ])->assertRedirect('/?login=1&auth_notice=purchase');
 
         // Customer logs in from storefront modal
         $this->from('/')->post('/login', [
-            'role' => 'customer',
             'email' => 'customer@kalda.id',
             'password' => 'KaldaCustomer2026!',
             'remember' => true,
         ])->assertRedirect('/');
 
-        $customer = User::where('email', 'customer@kalda.id')->firstOrFail();
-        $this->assertAuthenticatedAs($customer);
+        $customer = Member::where('email', 'customer@kalda.id')->firstOrFail();
+        $this->assertAuthenticatedAs($customer, 'member');
 
-        // Guest bag merged to persistent MySQL bag_items
+        // Authenticated customer adds item to persistent MySQL bag_items
+        $this->post('/bag/items', [
+            'product_variant_id' => $variant->id,
+            'quantity' => 2,
+        ])->assertRedirect();
+
         $this->assertDatabaseHas('bag_items', [
-            'user_id' => $customer->id,
+            'member_id' => $customer->id,
             'product_variant_id' => $variant->id,
             'quantity' => 2,
         ]);
 
-        // Shared Inertia props carry auth.user and bag
+        // Shared Inertia props carry auth.member and bag
         $this->get('/')
             ->assertStatus(200)
             ->assertInertia(fn (Assert $page) => $page
-                ->where('auth.user.email', 'customer@kalda.id')
-                ->where('auth.user.role', 'customer')
+                ->where('auth.member.email', 'customer@kalda.id')
                 ->where('bag.count', 2)
             );
     }
 
-    public function test_admin_login_via_storefront_modal_redirects_to_admin_panel(): void
+    public function test_admin_cannot_login_via_storefront_modal_and_must_use_admin_login(): void
     {
         $this->seed();
 
-        $this->post('/login', [
-            'role' => 'admin',
+        $this->from('/')->post('/login', [
+            'email' => 'admin@kalda.id',
+            'password' => 'KaldaAdmin2026!',
+        ])->assertRedirect('/')->assertSessionHasErrors('email');
+
+        $this->assertGuest('member');
+        $this->assertGuest('web');
+
+        $this->post('/admin/login', [
             'email' => 'admin@kalda.id',
             'password' => 'KaldaAdmin2026!',
         ])->assertRedirect('/admin/products');
 
         $admin = User::where('email', 'admin@kalda.id')->firstOrFail();
-        $this->assertAuthenticatedAs($admin);
+        $this->assertAuthenticatedAs($admin, 'web');
     }
 
-    public function test_customer_cannot_login_with_admin_role_selector_or_invalid_credentials(): void
+    public function test_customer_can_login_with_normalized_phone_number(): void
     {
         $this->seed();
 
-        $variant = ProductVariant::where('stock', '>=', 2)->firstOrFail();
+        $customer = Member::where('email', 'customer@kalda.id')->firstOrFail();
+        $customer->forceFill(['phone' => '6281234567890'])->save();
 
-        $this->post('/bag/items', [
-            'product_variant_id' => $variant->id,
-            'quantity' => 1,
-        ])->assertRedirect();
+        foreach (['081234567890', '6281234567890', '+6281234567890'] as $phoneInput) {
+            $this->from('/')->post('/login', [
+                'email' => $phoneInput,
+                'password' => 'KaldaCustomer2026!',
+            ])->assertRedirect('/');
 
-        // Customer trying admin role selector is rejected
+            $this->assertAuthenticatedAs($customer, 'member');
+            $this->post('/logout');
+            $this->assertGuest('member');
+        }
+    }
+
+    public function test_admin_login_page_renders_dedicated_portal_for_guests(): void
+    {
+        $this->get('/admin/login')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Admin/Login'));
+    }
+
+    public function test_invalid_credentials_return_validation_error(): void
+    {
+        $this->seed();
+
+        // Wrong password returns validation error
         $this->from('/')->post('/login', [
-            'role' => 'admin',
             'email' => 'customer@kalda.id',
-            'password' => 'KaldaCustomer2026!',
+            'password' => 'wrong-password',
         ])->assertRedirect('/')->assertSessionHasErrors('email');
 
         $this->assertGuest();
 
-        // Wrong password returns validation error and keeps guest bag intact
+        // Unknown phone returns validation error
         $this->from('/')->post('/login', [
-            'role' => 'customer',
-            'email' => 'customer@kalda.id',
-            'password' => 'wrong-password',
+            'email' => '089999999999',
+            'password' => 'KaldaCustomer2026!',
         ])->assertRedirect('/')->assertSessionHasErrors('email');
 
         $this->assertGuest();
@@ -99,20 +127,13 @@ class StorefrontAuthModalTest extends TestCase
         $this->get('/')
             ->assertInertia(fn (Assert $page) => $page
                 ->where('auth.user', null)
-                ->where('bag.count', 1)
+                ->where('bag.count', 0)
             );
     }
 
     public function test_customer_can_register_via_modal_and_role_spoofing_is_ignored(): void
     {
         $this->seed();
-
-        $variant = ProductVariant::where('stock', '>=', 2)->firstOrFail();
-
-        $this->post('/bag/items', [
-            'product_variant_id' => $variant->id,
-            'quantity' => 1,
-        ])->assertRedirect();
 
         $this->from('/')->post('/register', [
             'role' => 'admin',
@@ -122,14 +143,21 @@ class StorefrontAuthModalTest extends TestCase
             'password_confirmation' => 'SecretPass2026!',
         ])->assertRedirect('/');
 
-        $user = User::where('email', 'rina@example.com')->firstOrFail();
-        $this->assertSame('customer', $user->role);
-        $this->assertAuthenticatedAs($user);
+        $member = Member::where('email', 'rina@example.com')->firstOrFail();
+        $this->assertAuthenticatedAs($member, 'member');
+        $this->assertGuest('web');
 
-        $this->assertSame(1, BagItem::where('user_id', $user->id)->count());
+        // Authenticated member can now add items to bag
+        $variant = ProductVariant::where('stock', '>=', 2)->firstOrFail();
+        $this->post('/bag/items', [
+            'product_variant_id' => $variant->id,
+            'quantity' => 1,
+        ])->assertRedirect();
 
-        // Logout clears authentication and redirects to home
+        $this->assertSame(1, BagItem::where('member_id', $member->id)->count());
+
+        // Logout clears member authentication and redirects to home
         $this->post('/logout')->assertRedirect('/');
-        $this->assertGuest();
+        $this->assertGuest('member');
     }
 }

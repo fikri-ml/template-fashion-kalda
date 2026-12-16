@@ -37,7 +37,7 @@ class AdminWhatsAppSettingsTest extends TestCase
         $this->post('/admin/settings/whatsapp/qr')->assertRedirect('/admin/login');
         $this->post('/admin/settings/whatsapp/test', ['target' => '081234567890'])->assertRedirect('/admin/login');
 
-        $customer = User::where('email', 'customer@kalda.id')->firstOrFail();
+        $customer = User::factory()->create(['role' => 'customer']);
 
         $this->actingAs($customer)
             ->post('/admin/settings/whatsapp', $this->validPayload())

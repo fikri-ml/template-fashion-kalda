@@ -7,6 +7,7 @@ use App\Models\CmsPage;
 use App\Models\CmsSection;
 use App\Models\Look;
 use App\Models\MediaAsset;
+use App\Models\Member;
 use App\Models\Product;
 use App\Models\SiteSetting;
 use App\Models\User;
@@ -28,7 +29,7 @@ class AdminCmsAndPaginationTest extends TestCase
         $this->get('/admin/pages')->assertRedirect('/admin/login');
         $this->get('/admin/media')->assertRedirect('/admin/login');
 
-        $customer = User::where('email', 'customer@kalda.id')->firstOrFail();
+        $customer = User::factory()->create(['role' => 'customer']);
         $this->actingAs($customer)->get('/admin/settings')->assertStatus(403);
         $this->actingAs($customer)->get('/admin/banners')->assertStatus(403);
         $this->actingAs($customer)->get('/admin/pages')->assertStatus(403);
@@ -73,14 +74,16 @@ class AdminCmsAndPaginationTest extends TestCase
                 ->where('siteSettings.contact.email', 'concierge@kalda.id')
             );
 
-        $this->get('/checkout')
+        $member = Member::where('email', 'customer@kalda.id')->firstOrFail();
+        $this->actingAs($member, 'member')->get('/checkout')
             ->assertStatus(200)
             ->assertInertia(fn (Assert $page) => $page
                 ->has('shippingOptions', 1)
                 ->where('shippingOptions.0.code', 'instant')
                 ->where('shippingOptions.0.cost_idr', 55000)
-                ->has('paymentOptions', 1)
-                ->where('paymentOptions.0.code', 'qris')
+                ->has('paymentOptions', 2)
+                ->where('paymentOptions.0.code', 'midtrans')
+                ->where('paymentOptions.1.code', 'cod')
             );
     }
 

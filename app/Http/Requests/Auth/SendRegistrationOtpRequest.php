@@ -19,7 +19,7 @@ class SendRegistrationOtpRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:140'],
-            'email' => ['required', 'email', 'max:160', 'unique:users,email'],
+            'email' => ['required', 'email', 'max:160', 'unique:members,email'],
             'phone' => [
                 Rule::requiredIf(fn (): bool => $this->input('otp_channel') === 'whatsapp'),
                 'nullable',

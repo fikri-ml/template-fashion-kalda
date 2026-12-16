@@ -4,6 +4,9 @@ import { formatIdr } from '../utils/formatIdr';
 import { useToast } from './ToastContext';
 
 const DEFAULT_WHATSAPP_NUMBER = '6283171715438';
+export const PENDING_PURCHASE_KEY = 'kalda_pending_purchase_action';
+export const REQUIRE_LOGIN_EVENT = 'kalda:require-login';
+export const PURCHASE_LOGIN_NOTICE = 'Silakan masuk atau daftar terlebih dahulu untuk melanjutkan pembelian.';
 
 const CartContext = createContext({
     items: [],
@@ -18,6 +21,7 @@ const CartContext = createContext({
     closeBag: () => {},
     addItem: () => {},
     addLook: () => {},
+    requireLoginForPurchase: () => {},
     updateQuantity: () => {},
     updateItemSize: () => {},
     removeItem: () => {},
@@ -25,7 +29,8 @@ const CartContext = createContext({
 });
 
 export function CartProvider({ children }) {
-    const { bag } = usePage().props;
+    const { bag, auth } = usePage().props;
+    const isAuthenticated = Boolean(auth?.member);
     const { toast } = useToast();
     const items = useMemo(() => {
         const rawItems = bag?.items ?? [];
@@ -67,8 +72,34 @@ export function CartProvider({ children }) {
     const closeCart = useCallback(() => setIsOpen(false), []);
     const toggleCart = useCallback(() => setIsOpen((prev) => !prev), []);
 
+    const requireLoginForPurchase = useCallback((pendingAction) => {
+        if (typeof window === 'undefined') {
+            return;
+        }
+
+        if (pendingAction) {
+            try {
+                window.sessionStorage.setItem(PENDING_PURCHASE_KEY, JSON.stringify(pendingAction));
+            } catch {
+                // ignore storage errors
+            }
+        }
+
+        window.dispatchEvent(
+            new CustomEvent(REQUIRE_LOGIN_EVENT, {
+                detail: { message: PURCHASE_LOGIN_NOTICE },
+            }),
+        );
+    }, []);
+
     const addItem = useCallback(
         (variantId, quantity = 1, { onSuccess, onFinish } = {}) => {
+            if (!isAuthenticated) {
+                requireLoginForPurchase({ type: 'addItem', variantId, quantity });
+                onFinish?.();
+                return;
+            }
+
             if (!variantId) {
                 onFinish?.();
                 return;
@@ -94,11 +125,17 @@ export function CartProvider({ children }) {
                 },
             );
         },
-        [toast],
+        [isAuthenticated, requireLoginForPurchase, toast],
     );
 
     const addLook = useCallback(
         (lookId, variantMap, { onSuccess, onFinish } = {}) => {
+            if (!isAuthenticated) {
+                requireLoginForPurchase({ type: 'addLook', lookId, variantMap });
+                onFinish?.();
+                return;
+            }
+
             if (!lookId) {
                 onFinish?.();
                 return;
@@ -270,6 +307,7 @@ export function CartProvider({ children }) {
             closeBag: closeCart,
             addItem,
             addLook,
+            requireLoginForPurchase,
             updateQuantity,
             updateItemSize,
             removeItem,
@@ -286,6 +324,7 @@ export function CartProvider({ children }) {
             toggleCart,
             addItem,
             addLook,
+            requireLoginForPurchase,
             updateQuantity,
             updateItemSize,
             removeItem,

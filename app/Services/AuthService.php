@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\User;
-use App\Repositories\UserRepository;
+use App\Models\Member;
+use App\Repositories\MemberRepository;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -11,66 +11,105 @@ use Illuminate\Validation\ValidationException;
 
 class AuthService
 {
-    public function __construct(private readonly UserRepository $userRepository) {}
+    public function __construct(
+        private readonly MemberRepository $memberRepository,
+    ) {}
 
     public function attemptLogin(
         Request $request,
-        string $email,
+        string $identifier,
         string $password,
         bool $remember = false,
-        ?string $expectedRole = null,
-    ): User {
-        if ($expectedRole === 'admin') {
-            $candidate = $this->userRepository->findByEmail($email);
+    ): Member {
+        $trimmed = trim($identifier);
+        $isEmail = filter_var($trimmed, FILTER_VALIDATE_EMAIL) !== false;
+        $variants = $isEmail ? [] : self::phoneVariants($trimmed);
 
-            if ($candidate !== null && Hash::check($password, $candidate->password) && ! $candidate->isAdmin()) {
-                throw ValidationException::withMessages([
-                    'email' => 'Akun ini tidak memiliki akses admin.',
-                ]);
-            }
-        }
+        $member = $isEmail
+            ? $this->memberRepository->findByEmail(strtolower($trimmed))
+            : ($variants !== [] ? $this->memberRepository->findByPhoneVariants($variants) : null);
 
-        if (! Auth::attempt(['email' => $email, 'password' => $password], $remember)) {
+        if ($member === null || ! Hash::check($password, $member->password)) {
             throw ValidationException::withMessages([
-                'email' => 'Email atau kata sandi tidak valid.',
+                'email' => 'Email/No. HP atau kata sandi salah.',
             ]);
         }
 
-        /** @var User $user */
-        $user = $request->user();
+        Auth::guard('member')->login($member, $remember);
+        $request->session()->regenerate(false);
 
-        if ($expectedRole === 'admin' && ! $user->isAdmin()) {
-            Auth::logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
-
-            throw ValidationException::withMessages([
-                'email' => 'Akun ini tidak memiliki akses admin.',
-            ]);
-        }
-
-        $request->session()->regenerate();
-
-        return $user;
+        return $member;
     }
 
     /**
-     * @param  array{name: string, email: string, password: string}  $validated
+     * @param  array{name: string, email: string, phone?: ?string, password: string, address?: ?string}  $validated
      */
-    public function registerCustomer(Request $request, array $validated): User
+    public function registerCustomer(Request $request, array $validated): Member
     {
-        $user = $this->userRepository->createCustomer($validated);
+        if (isset($validated['phone'])) {
+            $validated['phone'] = self::normalizePhone((string) $validated['phone']);
+        }
 
-        Auth::login($user);
-        $request->session()->regenerate();
+        $member = $this->memberRepository->create($validated);
 
-        return $user;
+        Auth::guard('member')->login($member);
+        $request->session()->regenerate(false);
+
+        return $member;
+    }
+
+    public static function normalizePhone(?string $phone): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone);
+
+        if ($digits === null || $digits === '') {
+            return null;
+        }
+
+        if (str_starts_with($digits, '0')) {
+            return '62'.substr($digits, 1);
+        }
+
+        if (str_starts_with($digits, '8')) {
+            return '62'.$digits;
+        }
+
+        return $digits;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function phoneVariants(string $input): array
+    {
+        $digits = preg_replace('/\D+/', '', $input);
+
+        if ($digits === null || strlen($digits) < 8) {
+            return [];
+        }
+
+        $variants = [$digits];
+
+        if (str_starts_with($digits, '0')) {
+            $core = substr($digits, 1);
+            $variants[] = '62'.$core;
+            $variants[] = '+62'.$core;
+        } elseif (str_starts_with($digits, '62')) {
+            $core = substr($digits, 2);
+            $variants[] = '0'.$core;
+            $variants[] = '+'.$digits;
+        } elseif (str_starts_with($digits, '8')) {
+            $variants[] = '0'.$digits;
+            $variants[] = '62'.$digits;
+            $variants[] = '+62'.$digits;
+        }
+
+        return array_values(array_unique($variants));
     }
 
     public function logout(Request $request): void
     {
-        Auth::logout();
-        $request->session()->invalidate();
+        Auth::guard('member')->logout();
         $request->session()->regenerateToken();
     }
 }

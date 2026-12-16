@@ -1,5 +1,5 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { ClipboardList } from 'lucide-react';
+import { ClipboardList, Printer } from 'lucide-react';
 import { useState } from 'react';
 import AdminFilterBar from '../../Components/AdminFilterBar';
 import AdminPagination from '../../Components/AdminPagination';
@@ -143,9 +143,18 @@ function OrderRow({ order, orderStatuses, paymentStatuses }) {
                         {labelize(order.shipping_method)} · {order.payment_type || labelize(order.payment_method)}
                     </p>
 
-                    {!isPaid && (
-                        <div className="mt-3 flex flex-wrap items-center gap-2">
-                            {isCod ? (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <a
+                            href={`/admin/orders/${order.id}/receipt`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-ink"
+                        >
+                            <Printer className="h-3.5 w-3.5" />
+                            <span>Cetak Struk</span>
+                        </a>
+                        {!isPaid &&
+                            (isCod ? (
                                 <button
                                     type="button"
                                     disabled={actionBusy}
@@ -163,9 +172,8 @@ function OrderRow({ order, orderStatuses, paymentStatuses }) {
                                 >
                                     {actionBusy ? 'Menyinkronkan...' : 'Sinkronisasi Midtrans'}
                                 </button>
-                            )}
-                        </div>
-                    )}
+                            ))}
+                    </div>
                 </div>
 
                 <form onSubmit={handleUpdate} className="flex flex-wrap items-end gap-2.5">

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Member;
 use App\Models\Order;
 use App\Models\ProductVariant;
 use App\Models\User;
@@ -110,6 +111,8 @@ class RajaOngkirShippingTest extends TestCase
 
         $variant = ProductVariant::query()->with('product')->where('is_available', true)->firstOrFail();
         $variant->product->update(['weight' => 500]);
+        $customer = Member::where('email', 'customer@kalda.id')->firstOrFail();
+        $this->actingAs($customer, 'member');
 
         $this->post('/bag/items', [
             'product_variant_id' => $variant->id,
@@ -147,6 +150,8 @@ class RajaOngkirShippingTest extends TestCase
         ]);
 
         $variant = ProductVariant::query()->with('product')->where('is_available', true)->firstOrFail();
+        $customer = Member::where('email', 'customer@kalda.id')->firstOrFail();
+        $this->actingAs($customer, 'member');
 
         $this->post('/bag/items', [
             'product_variant_id' => $variant->id,

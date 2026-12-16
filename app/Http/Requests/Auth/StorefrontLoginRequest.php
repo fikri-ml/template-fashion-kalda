@@ -17,10 +17,9 @@ class StorefrontLoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'email'],
+            'email' => ['required', 'string', 'max:160'],
             'password' => ['required', 'string'],
             'remember' => ['boolean'],
-            'role' => ['nullable', 'string', 'in:customer,admin'],
         ];
     }
 }

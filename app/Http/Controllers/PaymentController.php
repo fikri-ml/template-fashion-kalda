@@ -43,10 +43,12 @@ class PaymentController extends Controller
             ->orWhere('id', ctype_digit($orderNumber) ? (int) $orderNumber : 0)
             ->firstOrFail();
 
-        if ($order->user_id !== null) {
-            $user = $request->user();
+        if ($order->member_id !== null || $order->user_id !== null) {
+            $member = $request->user('member');
+            $admin = $request->user('web');
             abort_unless(
-                $user !== null && ($user->id === $order->user_id || $user->isAdmin()),
+                ($member !== null && $member->id === $order->member_id)
+                || ($admin !== null && $admin->isAdmin()),
                 404,
             );
         }

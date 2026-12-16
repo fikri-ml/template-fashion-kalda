@@ -354,7 +354,7 @@ export default function AdminLayout({ children, title, subtitle }) {
                     </div>
 
                     <AccountDropdown
-                        email={auth?.user?.email}
+                        email={auth?.admin?.email ?? auth?.user?.email}
                         url={url}
                         onChangePassword={openPasswordModal}
                         onLogout={handleLogout}

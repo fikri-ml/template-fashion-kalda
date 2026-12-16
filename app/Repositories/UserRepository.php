@@ -32,13 +32,14 @@ class UserRepository
     }
 
     /**
-     * @param  array{name: string, email: string, password: string}  $attributes
+     * @param  array{name: string, email: string, phone?: ?string, password: string}  $attributes
      */
     public function createCustomer(array $attributes): User
     {
         return User::create([
             'name' => $attributes['name'],
             'email' => $attributes['email'],
+            'phone' => $attributes['phone'] ?? null,
             'password' => Hash::make($attributes['password']),
             'role' => 'customer',
         ]);

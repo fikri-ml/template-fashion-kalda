@@ -39,7 +39,18 @@ function getHotspotCoords(lookItem, index) {
     return DEFAULT_HOTSPOT_COORDS[index % DEFAULT_HOTSPOT_COORDS.length];
 }
 
-export default function LookbookSection({ looks = [] }) {
+function isFootwear(product, footwearIdSet) {
+    if (!product) {
+        return false;
+    }
+
+    return (
+        String(product.category ?? '').toLowerCase() === 'footwear' &&
+        footwearIdSet?.has(Number(product.id))
+    );
+}
+
+export default function LookbookSection({ looks = [], footwearIds = [] }) {
     const { addItem, addLook } = useCart();
     const { t } = useLanguage();
     const [activeIndex, setActiveIndex] = useState(0);
@@ -86,6 +97,10 @@ export default function LookbookSection({ looks = [] }) {
     const totalLooks = looks.length;
     const activeLook = looks[activeIndex] ?? looks[0];
     const items = activeLook?.items ?? [];
+    const footwearIdSet = useMemo(
+        () => new Set(footwearIds.map((id) => Number(id))),
+        [footwearIds],
+    );
     const specProducts = useMemo(() => items.map((item) => item.product).filter(Boolean), [items]);
     const panelAnimationKey = `${activeLook?.id ?? 'look'}-${items.map((item) => item.id).join('-')}`;
 
@@ -95,6 +110,24 @@ export default function LookbookSection({ looks = [] }) {
         }
         setSpecModalIndex(Math.max(0, Math.min(index, specProducts.length - 1)));
         setSpecModalOpen(true);
+    };
+
+    const selectFootwearInArchive = (product) => {
+        if (!product) {
+            return;
+        }
+
+        window.dispatchEvent(
+            new CustomEvent('kalda:select-sneaker', {
+                detail: {
+                    id: product.id,
+                    slug: product.slug,
+                    name: product.name,
+                    openDetail: true,
+                    scroll: true,
+                },
+            }),
+        );
     };
 
     const getChosenVariant = (lookItem) => {
@@ -306,9 +339,8 @@ export default function LookbookSection({ looks = [] }) {
                                 onPointerMove={handleStagePointerMove}
                                 onPointerUp={handleStagePointerEnd}
                                 onPointerCancel={handleStagePointerEnd}
-                                className={`relative mt-2 mb-0 flex-1 w-full min-h-[500px] sm:min-h-[560px] lg:min-h-[640px] xl:min-h-[680px] overflow-hidden select-none touch-pan-y ${
-                                    isDragging ? 'cursor-grabbing' : 'cursor-grab'
-                                }`}
+                                className={`relative mt-2 mb-0 flex-1 w-full min-h-[500px] sm:min-h-[560px] lg:min-h-[640px] xl:min-h-[680px] overflow-hidden select-none touch-pan-y ${isDragging ? 'cursor-grabbing' : 'cursor-grab'
+                                    }`}
                             >
                                 {looks.map((look, index) => {
                                     let delta = index - activeIndex;
@@ -438,15 +470,18 @@ export default function LookbookSection({ looks = [] }) {
                                                                     type="button"
                                                                     onClick={(e) => {
                                                                         e.stopPropagation();
-                                                                        openSpecModal(itemIndex);
+                                                                        if (isFootwear(product, footwearIdSet)) {
+                                                                            selectFootwearInArchive(product);
+                                                                        } else {
+                                                                            openSpecModal(itemIndex);
+                                                                        }
                                                                     }}
                                                                     aria-label={`Inspect ${product.name}`}
                                                                     className="flex h-6 w-6 cursor-pointer items-center justify-center focus:outline-none"
                                                                 >
                                                                     <span
-                                                                        className={`w-3 h-3 rounded-full bg-black ring-4 ring-white/80 transition-transform duration-200 ${
-                                                                            isHighlighted ? 'scale-125 ring-[#E8E6DF]' : 'hover:scale-110'
-                                                                        }`}
+                                                                        className={`w-3 h-3 rounded-full bg-black ring-4 ring-white/80 transition-transform duration-200 ${isHighlighted ? 'scale-125 ring-[#E8E6DF]' : 'hover:scale-110'
+                                                                            }`}
                                                                     />
                                                                 </button>
 
@@ -499,8 +534,8 @@ export default function LookbookSection({ looks = [] }) {
                                                 type="button"
                                                 onClick={() => goToLook(index)}
                                                 className={`px-2 py-1 text-xs font-medium tracking-wider transition-colors ${isActive
-                                                        ? 'border-b border-[#111111] text-[#111111]'
-                                                        : 'text-[#7A7873] hover:text-[#111111]'
+                                                    ? 'border-b border-[#111111] text-[#111111]'
+                                                    : 'text-[#7A7873] hover:text-[#111111]'
                                                     }`}
                                             >
                                                 {look.code}
@@ -572,14 +607,19 @@ export default function LookbookSection({ looks = [] }) {
                                             >
                                                 <button
                                                     type="button"
-                                                    onClick={() => openSpecModal(itemIndex)}
+                                                    onClick={() => {
+                                                        if (isFootwear(lookItem.product, footwearIdSet)) {
+                                                            selectFootwearInArchive(lookItem.product);
+                                                        } else {
+                                                            openSpecModal(itemIndex);
+                                                        }
+                                                    }}
                                                     aria-label={`Inspect ${lookItem.product?.name ?? 'piece'}`}
                                                     className="flex h-6 w-6 cursor-pointer items-center justify-center focus:outline-none"
                                                 >
                                                     <span
-                                                        className={`w-3 h-3 rounded-full bg-black ring-4 ring-white/80 transition-transform duration-200 ${
-                                                            isHighlighted ? 'scale-125 ring-[#E8E6DF]' : 'hover:scale-110'
-                                                        }`}
+                                                        className={`w-3 h-3 rounded-full bg-black ring-4 ring-white/80 transition-transform duration-200 ${isHighlighted ? 'scale-125 ring-[#E8E6DF]' : 'hover:scale-110'
+                                                            }`}
                                                     />
                                                 </button>
 
@@ -651,18 +691,23 @@ export default function LookbookSection({ looks = [] }) {
                                 return (
                                     <div
                                         key={`${panelAnimationKey}-${lookItem.id}`}
-                                        onClick={() => openSpecModal(specIndex >= 0 ? specIndex : itemIndex)}
+                                        onClick={() => {
+                                            if (isFootwear(product, footwearIdSet)) {
+                                                selectFootwearInArchive(product);
+                                            } else {
+                                                openSpecModal(specIndex >= 0 ? specIndex : itemIndex);
+                                            }
+                                        }}
                                         onMouseEnter={() => setHighlightedProductId(product.id)}
                                         onMouseLeave={() => setHighlightedProductId(null)}
                                         style={{
                                             animationDelay: `${itemIndex * 55}ms`,
                                             transitionTimingFunction: PANEL_EASE,
                                         }}
-                                        className={`lookbook-panel-item group relative flex cursor-pointer gap-4 overflow-hidden px-6 py-4 transition-[background-color,transform] duration-300 motion-reduce:transform-none ${
-                                            isHighlighted
-                                                ? 'translate-x-px bg-[#E8E6DF]'
-                                                : 'bg-[#FFFFFF] hover:translate-x-px hover:bg-[#E8E6DF]'
-                                        }`}
+                                        className={`lookbook-panel-item group relative flex cursor-pointer gap-4 overflow-hidden px-6 py-4 transition-[background-color,transform] duration-300 motion-reduce:transform-none ${isHighlighted
+                                            ? 'translate-x-px bg-[#E8E6DF]'
+                                            : 'bg-[#FFFFFF] hover:translate-x-px hover:bg-[#E8E6DF]'
+                                            }`}
                                     >
                                         <span
                                             aria-hidden="true"
@@ -673,11 +718,10 @@ export default function LookbookSection({ looks = [] }) {
 
                                         <div
                                             style={{ transitionTimingFunction: PANEL_EASE }}
-                                            className={`group/thumb h-20 w-16 shrink-0 border bg-[#EFEFED] flex items-center justify-center overflow-hidden transition-[border-color,transform] duration-300 motion-reduce:transition-none ${
-                                                isHighlighted
-                                                    ? 'border-[#DCDAD5] scale-[1.02]'
-                                                    : 'border-[#E5E5E5]'
-                                            }`}
+                                            className={`group/thumb h-20 w-16 shrink-0 border bg-[#EFEFED] flex items-center justify-center overflow-hidden transition-[border-color,transform] duration-300 motion-reduce:transition-none ${isHighlighted
+                                                ? 'border-[#DCDAD5] scale-[1.02]'
+                                                : 'border-[#E5E5E5]'
+                                                }`}
                                         >
                                             <StudioAssetImage
                                                 key={`${product.id}-${chosenVariant?.id ?? 'default'}`}

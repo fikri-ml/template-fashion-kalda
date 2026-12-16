@@ -46,7 +46,7 @@ class AdminEmailSettingsTest extends TestCase
             'test_email_address' => 'qa@example.com',
         ])->assertRedirect('/admin/login');
 
-        $customer = User::where('email', 'customer@kalda.id')->firstOrFail();
+        $customer = User::factory()->create(['role' => 'customer']);
 
         $this->actingAs($customer)
             ->put('/admin/settings/email', $this->validPayload())

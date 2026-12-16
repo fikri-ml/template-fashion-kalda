@@ -5,10 +5,10 @@ namespace Tests\Feature;
 use App\Models\BagItem;
 use App\Models\Banner;
 use App\Models\MediaAsset;
+use App\Models\Member;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
-use App\Models\User;
 use App\Services\BagService;
 use App\Services\CmsService;
 use App\Services\LookService;
@@ -29,55 +29,53 @@ class MvcrsServicesTest extends TestCase
     {
         $this->seed();
 
-        $customer = User::where('email', 'customer@kalda.id')->firstOrFail();
+        $customer = Member::where('email', 'customer@kalda.id')->firstOrFail();
         $variants = ProductVariant::where('stock', '>=', 4)->take(2)->get();
         $variantA = $variants[0];
         $variantB = $variants[1];
 
         // Pre-seed one DB bag item for customer
         BagItem::create([
-            'user_id' => $customer->id,
+            'member_id' => $customer->id,
             'product_variant_id' => $variantA->id,
             'quantity' => 2,
         ]);
 
-        // Guest adds variantA (qty 1) and variantB (qty 2) to session
-        $this->post('/bag/items', [
-            'product_variant_id' => $variantA->id,
-            'quantity' => 1,
-        ])->assertRedirect();
+        // Simulate session items + login event firing MergeGuestBagOnLogin
+        $request = request();
+        $session = app('session.store');
+        $session->put('kalda_bag_items', [
+            (string) $variantA->id => ['variant_id' => $variantA->id, 'quantity' => 1],
+            (string) $variantB->id => ['variant_id' => $variantB->id, 'quantity' => 2],
+        ]);
+        $request->setLaravelSession($session);
 
-        $this->post('/bag/items', [
-            'product_variant_id' => $variantB->id,
-            'quantity' => 2,
-        ])->assertRedirect();
-
-        // Simulate login event firing MergeGuestBagOnLogin
-        Auth::login($customer);
+        Auth::guard('member')->login($customer);
 
         $this->assertDatabaseHas('bag_items', [
-            'user_id' => $customer->id,
+            'member_id' => $customer->id,
             'product_variant_id' => $variantA->id,
             'quantity' => 3,
         ]);
         $this->assertDatabaseHas('bag_items', [
-            'user_id' => $customer->id,
+            'member_id' => $customer->id,
             'product_variant_id' => $variantB->id,
             'quantity' => 2,
         ]);
 
         // Verify BagService clamps DB bag if stock drops
         $variantB->update(['stock' => 1]);
-        $bag = app(BagService::class)->getBag(request());
+        $request->setUserResolver(fn (?string $guard = null) => $guard === 'member' ? $customer : null);
+        $bag = app(BagService::class)->getBag($request);
         $this->assertSame(4, $bag['count']);
         $this->assertDatabaseHas('bag_items', [
-            'user_id' => $customer->id,
+            'member_id' => $customer->id,
             'product_variant_id' => $variantB->id,
             'quantity' => 1,
         ]);
 
         // Checkout clears DB bag_items
-        $this->actingAs($customer)->post('/checkout', [
+        $this->actingAs($customer, 'member')->post('/checkout', [
             'customer_name' => 'Arief Pratama',
             'customer_email' => 'customer@kalda.id',
             'customer_phone' => '08123456789',
@@ -88,12 +86,14 @@ class MvcrsServicesTest extends TestCase
             'payment_method' => 'va_bca',
         ])->assertRedirect();
 
-        $this->assertSame(0, BagItem::where('user_id', $customer->id)->count());
+        $this->assertSame(0, BagItem::where('member_id', $customer->id)->count());
     }
 
     public function test_order_service_restores_variant_stock_once_on_cancellation_or_refund(): void
     {
         $this->seed();
+        $customer = Member::where('email', 'customer@kalda.id')->firstOrFail();
+        $this->actingAs($customer, 'member');
 
         $variant = ProductVariant::where('stock', '>=', 5)->firstOrFail();
         $initialStock = $variant->stock;

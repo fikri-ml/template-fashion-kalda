@@ -23,26 +23,33 @@ class AuthController extends Controller
     {
         $validated = $request->validated();
 
-        $user = $this->authService->attemptLogin(
+        $member = $this->authService->attemptLogin(
             $request,
             (string) $validated['email'],
             (string) $validated['password'],
             (bool) ($validated['remember'] ?? false),
-            $validated['role'] ?? null,
         );
 
-        if ($user->isAdmin()) {
+        $intended = $request->session()->pull('url.intended');
+        if (is_string($intended) && $intended !== '') {
             return redirect()
-                ->route('admin.products.index')
-                ->with('success', "Selamat datang kembali, {$user->name}.");
+                ->to($intended)
+                ->with('success', "Selamat datang kembali, {$member->name}.");
         }
 
-        return back()->with('success', "Selamat datang kembali, {$user->name}.");
+        return back()->with('success', "Selamat datang kembali, {$member->name}.");
     }
 
     public function register(StorefrontRegisterRequest $request): RedirectResponse
     {
         $user = $this->authService->registerCustomer($request, $request->validated());
+
+        $intended = $request->session()->pull('url.intended');
+        if (is_string($intended) && $intended !== '') {
+            return redirect()
+                ->to($intended)
+                ->with('success', "Akun berhasil dibuat. Selamat datang, {$user->name}.");
+        }
 
         return back()->with('success', "Akun berhasil dibuat. Selamat datang, {$user->name}.");
     }
@@ -63,6 +70,13 @@ class AuthController extends Controller
             (string) $validated['email'],
             (string) $validated['code'],
         );
+
+        $intended = $request->session()->pull('url.intended');
+        if (is_string($intended) && $intended !== '') {
+            return redirect()
+                ->to($intended)
+                ->with('success', "Akun berhasil dibuat. Selamat datang, {$user->name}.");
+        }
 
         return back()->with('success', "Akun berhasil dibuat. Selamat datang, {$user->name}.");
     }

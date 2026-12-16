@@ -1,4 +1,5 @@
 import { Head, usePage } from '@inertiajs/react';
+import { useMemo } from 'react';
 import LookbookSection from '../Components/LookbookSection';
 import SneakerShowcaseSection from '../Components/SneakerShowcaseSection';
 import StorefrontLayout from '../Layouts/StorefrontLayout';
@@ -11,6 +12,18 @@ export default function Home({
 }) {
     const { siteSettings } = usePage().props;
     const activeBanner = Array.isArray(campaignBanners) && campaignBanners.length > 0 ? campaignBanners[0] : null;
+    const archiveSneakers = useMemo(
+        () =>
+            featuredSneakers.filter(
+                (item) => String(item?.category ?? '').toLowerCase() === 'footwear',
+            ),
+        [featuredSneakers],
+    );
+
+    const footwearIds = useMemo(
+        () => archiveSneakers.map((item) => Number(item.id)),
+        [archiveSneakers],
+    );
 
     return (
         <StorefrontLayout homeSections={homeSections}>
@@ -37,8 +50,8 @@ export default function Home({
                     </div>
                 </section>
             )}
-            <LookbookSection looks={looks} />
-            <SneakerShowcaseSection sneakers={featuredSneakers} />
+            <LookbookSection looks={looks} footwearIds={footwearIds} />
+            <SneakerShowcaseSection sneakers={archiveSneakers} />
         </StorefrontLayout>
     );
 }

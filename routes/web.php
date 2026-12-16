@@ -43,19 +43,22 @@ Route::post('/forgot-password/reset', [ForgotPasswordController::class, 'reset']
     ->name('forgot-password.reset');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-Route::prefix('bag')->name('bag.')->group(function (): void {
-    Route::post('/items', [BagController::class, 'store'])->name('items.store');
-    Route::post('/look/{look}', [BagController::class, 'storeLook'])->name('look.store');
-    Route::patch('/items/{key}', [BagController::class, 'update'])->name('items.update');
-    Route::delete('/items/{key}', [BagController::class, 'destroy'])->name('items.destroy');
+Route::middleware(['auth:member'])->group(function (): void {
+    Route::prefix('bag')->name('bag.')->group(function (): void {
+        Route::post('/items', [BagController::class, 'store'])->name('items.store');
+        Route::post('/look/{look}', [BagController::class, 'storeLook'])->name('look.store');
+        Route::patch('/items/{key}', [BagController::class, 'update'])->name('items.update');
+        Route::delete('/items/{key}', [BagController::class, 'destroy'])->name('items.destroy');
+    });
+
+    Route::get('/checkout', [CheckoutController::class, 'create'])->name('checkout.create');
+    Route::post('/checkout', [CheckoutController::class, 'store'])->name('checkout.store');
+    Route::get('/orders/{orderNumber}', [CheckoutController::class, 'show'])->name('orders.show');
+    Route::post('/orders/{orderNumber}/verify-payment', [PaymentController::class, 'verifyOrderPayment'])->name('orders.verify-payment');
 });
 
 Route::get('/shipping/destinations', [ShippingController::class, 'destinations'])->name('shipping.destinations');
 Route::post('/shipping/cost', [ShippingController::class, 'cost'])->name('shipping.cost');
-Route::get('/checkout', [CheckoutController::class, 'create'])->name('checkout.create');
-Route::post('/checkout', [CheckoutController::class, 'store'])->name('checkout.store');
-Route::get('/orders/{orderNumber}', [CheckoutController::class, 'show'])->name('orders.show');
-Route::post('/orders/{orderNumber}/verify-payment', [PaymentController::class, 'verifyOrderPayment'])->name('orders.verify-payment');
 Route::post('/api/midtrans/notification', [PaymentController::class, 'notification'])->name('midtrans.notification');
 
 Route::prefix('admin')->name('admin.')->group(function (): void {
@@ -86,6 +89,7 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::patch('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])->name('orders.status');
         Route::post('/orders/{order}/mark-cod-paid', [AdminOrderController::class, 'markCodPaid'])->name('orders.mark-cod-paid');
         Route::post('/orders/{order}/sync-payment', [AdminOrderController::class, 'syncMidtrans'])->name('orders.sync-payment');
+        Route::get('/orders/{order}/receipt', [AdminOrderController::class, 'receipt'])->name('orders.receipt');
 
         Route::get('/messages', [MessageController::class, 'index'])->name('messages.index');
         Route::post('/messages', [MessageController::class, 'store'])->name('messages.store');

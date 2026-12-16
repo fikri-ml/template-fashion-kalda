@@ -17,9 +17,9 @@ export default function Checkout({ shippingOptions = [], paymentOptions = [] }) 
     const subtotalIdr = bag?.subtotal_idr ?? 0;
 
     const { data, setData, post, processing, errors } = useForm({
-        customer_name: auth?.user?.name ?? '',
-        customer_email: auth?.user?.email ?? '',
-        customer_phone: '',
+        customer_name: auth?.member?.name ?? '',
+        customer_email: auth?.member?.email ?? '',
+        customer_phone: auth?.member?.phone ?? '',
         shipping_address: '',
         shipping_city: 'Jakarta Selatan',
         shipping_postal_code: '',
@@ -45,17 +45,20 @@ export default function Checkout({ shippingOptions = [], paymentOptions = [] }) 
     const [totalWeightGrams, setTotalWeightGrams] = useState(0);
 
     useEffect(() => {
-        if (!auth?.user) {
+        if (!auth?.member) {
             return;
         }
 
-        if (!data.customer_name && auth.user.name) {
-            setData('customer_name', auth.user.name);
+        if (!data.customer_name && auth.member.name) {
+            setData('customer_name', auth.member.name);
         }
-        if (!data.customer_email && auth.user.email) {
-            setData('customer_email', auth.user.email);
+        if (!data.customer_email && auth.member.email) {
+            setData('customer_email', auth.member.email);
         }
-    }, [auth?.user?.id]);
+        if (!data.customer_phone && auth.member.phone) {
+            setData('customer_phone', auth.member.phone);
+        }
+    }, [auth?.member?.id]);
 
     useEffect(() => {
         if (midtrans_active && midtrans_client_key) {

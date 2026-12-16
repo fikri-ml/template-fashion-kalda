@@ -36,13 +36,26 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => fn () => $request->user() ? [
-                    'id' => $request->user()->id,
-                    'name' => $request->user()->name,
-                    'email' => $request->user()->email,
-                    'role' => $request->user()->role,
-                    'orders_count' => $request->user()->orders()->count(),
-                    'orders' => $request->user()
+                'admin' => fn () => $request->user('web') ? [
+                    'id' => $request->user('web')->id,
+                    'name' => $request->user('web')->name,
+                    'email' => $request->user('web')->email,
+                    'role' => $request->user('web')->role,
+                ] : null,
+                'user' => fn () => $request->user('web') ? [
+                    'id' => $request->user('web')->id,
+                    'name' => $request->user('web')->name,
+                    'email' => $request->user('web')->email,
+                    'role' => $request->user('web')->role,
+                ] : null,
+                'member' => fn () => $request->user('member') ? [
+                    'id' => $request->user('member')->id,
+                    'name' => $request->user('member')->name,
+                    'email' => $request->user('member')->email,
+                    'phone' => $request->user('member')->phone,
+                    'address' => $request->user('member')->address,
+                    'orders_count' => $request->user('member')->orders()->count(),
+                    'orders' => $request->user('member')
                         ->orders()
                         ->with('items:id,order_id,product_name_snapshot,size_label_snapshot,quantity,line_total_idr')
                         ->latest('id')
@@ -50,6 +63,7 @@ class HandleInertiaRequests extends Middleware
                         ->get([
                             'id',
                             'user_id',
+                            'member_id',
                             'order_number',
                             'status',
                             'payment_method',

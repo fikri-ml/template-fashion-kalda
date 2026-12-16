@@ -2,7 +2,7 @@
 
 namespace App\Listeners;
 
-use App\Models\User;
+use App\Models\Member;
 use App\Services\BagService;
 use Illuminate\Auth\Events\Login;
 
@@ -14,7 +14,7 @@ class MergeGuestBagOnLogin
     {
         $request = request();
 
-        if (! $request->hasSession() || ! $event->user instanceof User) {
+        if (! $request->hasSession() || ! $event->user instanceof Member) {
             return;
         }
 

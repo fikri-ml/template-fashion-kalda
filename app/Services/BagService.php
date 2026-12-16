@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\Models\Look;
+use App\Models\Member;
 use App\Models\ProductVariant;
-use App\Models\User;
 use App\Repositories\BagRepository;
 use App\Repositories\ProductRepository;
 use Illuminate\Http\Request;
@@ -27,7 +27,7 @@ class BagService
      */
     public function getBag(Request $request): array
     {
-        $user = $request->user();
+        $user = $request->user('member');
 
         if ($user !== null) {
             $this->mergeSessionToUser($request, $user);
@@ -54,7 +54,7 @@ class BagService
             ]);
         }
 
-        $user = $request->user();
+        $user = $request->user('member');
 
         if ($user !== null) {
             $this->mergeSessionToUser($request, $user);
@@ -139,7 +139,7 @@ class BagService
 
     public function updateItem(Request $request, string $key, ?int $quantity = null, ?int $newVariantId = null): void
     {
-        $user = $request->user();
+        $user = $request->user('member');
 
         if ($user !== null) {
             $this->mergeSessionToUser($request, $user);
@@ -205,7 +205,7 @@ class BagService
 
     public function removeItem(Request $request, string $key): void
     {
-        $user = $request->user();
+        $user = $request->user('member');
 
         if ($user !== null) {
             $this->mergeSessionToUser($request, $user);
@@ -221,7 +221,7 @@ class BagService
 
     public function clear(Request $request): void
     {
-        $user = $request->user();
+        $user = $request->user('member');
 
         if ($user !== null) {
             $this->bagRepository->clearForUser($user->id);
@@ -233,7 +233,7 @@ class BagService
     /**
      * Merge any guest session bag items into the authenticated user's persistent MySQL bag.
      */
-    public function mergeSessionToUser(Request $request, User $user): void
+    public function mergeSessionToUser(Request $request, Member $user): void
     {
         if (! $request->hasSession()) {
             return;
@@ -273,7 +273,7 @@ class BagService
     /**
      * @return array{items: array<int, array<string, mixed>>, count: int, subtotal_idr: int}
      */
-    private function getAuthenticatedBag(User $user): array
+    private function getAuthenticatedBag(Member $user): array
     {
         $bagItems = $this->bagRepository->getForUser($user->id);
 
@@ -379,7 +379,7 @@ class BagService
         ];
     }
 
-    private function updateAuthenticatedItem(User $user, int $currentVariantId, ?int $quantity, ?int $newVariantId): void
+    private function updateAuthenticatedItem(Member $user, int $currentVariantId, ?int $quantity, ?int $newVariantId): void
     {
         $existing = $this->bagRepository->findUserItem($user->id, $currentVariantId);
 

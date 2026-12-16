@@ -15,6 +15,7 @@ class Order extends Model
     protected $fillable = [
         'order_number',
         'user_id',
+        'member_id',
         'customer_name',
         'customer_email',
         'customer_phone',
@@ -48,6 +49,7 @@ class Order extends Model
     {
         return [
             'user_id' => 'integer',
+            'member_id' => 'integer',
             'paid_at' => 'datetime',
             'shipped_at' => 'datetime',
             'cancelled_at' => 'datetime',
@@ -62,6 +64,11 @@ class Order extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function member(): BelongsTo
+    {
+        return $this->belongsTo(Member::class);
     }
 
     public function items(): HasMany

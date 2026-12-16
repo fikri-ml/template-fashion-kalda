@@ -10,28 +10,28 @@ class BagRepository
     /**
      * @return Collection<int, BagItem>
      */
-    public function getForUser(int $userId): Collection
+    public function getForUser(int $memberId): Collection
     {
         return BagItem::query()
-            ->where('user_id', $userId)
+            ->where('member_id', $memberId)
             ->with(['variant.product.variants'])
             ->orderBy('id')
             ->get();
     }
 
-    public function findUserItem(int $userId, int $variantId): ?BagItem
+    public function findUserItem(int $memberId, int $variantId): ?BagItem
     {
         return BagItem::query()
-            ->where('user_id', $userId)
+            ->where('member_id', $memberId)
             ->where('product_variant_id', $variantId)
             ->first();
     }
 
-    public function upsertItem(int $userId, int $variantId, int $quantity): BagItem
+    public function upsertItem(int $memberId, int $variantId, int $quantity): BagItem
     {
         return BagItem::updateOrCreate(
             [
-                'user_id' => $userId,
+                'member_id' => $memberId,
                 'product_variant_id' => $variantId,
             ],
             [
@@ -40,30 +40,30 @@ class BagRepository
         );
     }
 
-    public function removeItem(int $userId, int $variantId): void
+    public function removeItem(int $memberId, int $variantId): void
     {
         BagItem::query()
-            ->where('user_id', $userId)
+            ->where('member_id', $memberId)
             ->where('product_variant_id', $variantId)
             ->delete();
     }
 
-    public function clearForUser(int $userId): void
+    public function clearForUser(int $memberId): void
     {
         BagItem::query()
-            ->where('user_id', $userId)
+            ->where('member_id', $memberId)
             ->delete();
     }
 
     /**
-     * Remove invalid/OOS items and clamp quantities for an authenticated user's bag.
+     * Remove invalid/OOS items and clamp quantities for an authenticated member's bag.
      *
      * @param  array<int, int>  $variantQuantities  Map of [variantId => clampedQuantity]
      */
-    public function syncCleanedItems(int $userId, array $variantQuantities): void
+    public function syncCleanedItems(int $memberId, array $variantQuantities): void
     {
         if ($variantQuantities === []) {
-            $this->clearForUser($userId);
+            $this->clearForUser($memberId);
 
             return;
         }
@@ -71,13 +71,13 @@ class BagRepository
         $keptVariantIds = array_keys($variantQuantities);
 
         BagItem::query()
-            ->where('user_id', $userId)
+            ->where('member_id', $memberId)
             ->whereNotIn('product_variant_id', $keptVariantIds)
             ->delete();
 
         foreach ($variantQuantities as $variantId => $qty) {
             BagItem::query()
-                ->where('user_id', $userId)
+                ->where('member_id', $memberId)
                 ->where('product_variant_id', (int) $variantId)
                 ->where('quantity', '!=', (int) $qty)
                 ->update(['quantity' => (int) $qty]);

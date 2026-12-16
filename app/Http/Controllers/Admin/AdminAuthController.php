@@ -20,7 +20,7 @@ class AdminAuthController extends Controller
 {
     public function showLogin(Request $request): Response|RedirectResponse
     {
-        if ($request->user()?->isAdmin()) {
+        if ($request->user('web')?->isAdmin()) {
             return redirect()->route('admin.products.index');
         }
 
@@ -34,15 +34,14 @@ class AdminAuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        if (! Auth::guard('web')->attempt($credentials, $request->boolean('remember'))) {
             throw ValidationException::withMessages([
                 'email' => 'Invalid email or password.',
             ]);
         }
 
-        if (! $request->user()?->isAdmin()) {
-            Auth::logout();
-            $request->session()->invalidate();
+        if (! $request->user('web')?->isAdmin()) {
+            Auth::guard('web')->logout();
             $request->session()->regenerateToken();
 
             throw ValidationException::withMessages([
@@ -50,17 +49,16 @@ class AdminAuthController extends Controller
             ]);
         }
 
-        $request->session()->regenerate();
+        $request->session()->regenerate(false);
 
         return redirect()
             ->route('admin.products.index')
-            ->with('success', "Selamat datang kembali, {$request->user()->name}.");
+            ->with('success', "Selamat datang kembali, {$request->user('web')->name}.");
     }
 
     public function logout(Request $request): RedirectResponse
     {
-        Auth::logout();
-        $request->session()->invalidate();
+        Auth::guard('web')->logout();
         $request->session()->regenerateToken();
 
         return redirect()

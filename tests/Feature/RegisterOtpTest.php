@@ -4,8 +4,8 @@ namespace Tests\Feature;
 
 use App\Mail\OtpMail;
 use App\Models\BagItem;
+use App\Models\Member;
 use App\Models\ProductVariant;
-use App\Models\User;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -176,34 +176,37 @@ class RegisterOtpTest extends TestCase
             'code' => $validOtp['code'],
         ])->assertRedirect('/');
 
-        $user = User::where('email', 'surya@example.com')->firstOrFail();
-        $this->assertSame('customer', $user->role);
+        $user = Member::where('email', 'surya@example.com')->firstOrFail();
         $this->assertNotNull($user->email_verified_at);
         $this->assertNull($user->phone);
-        $this->assertAuthenticatedAs($user);
+        $this->assertAuthenticatedAs($user, 'member');
 
         // OTP payload is cleared after verification
         $this->assertNull(Cache::get($this->otpCacheKey('surya@example.com')));
 
-        // Guest bag merged to DB bag_items
+        // Authenticated member can add item to DB bag_items
+        $this->post('/bag/items', [
+            'product_variant_id' => $variant->id,
+            'quantity' => 1,
+        ])->assertRedirect();
+
         $this->assertDatabaseHas('bag_items', [
-            'user_id' => $user->id,
+            'member_id' => $user->id,
             'product_variant_id' => $variant->id,
             'quantity' => 1,
         ]);
 
         // Verify password was not double-hashed (can log out and log back in)
         $this->post('/logout')->assertRedirect('/');
-        $this->assertGuest();
+        $this->assertGuest('member');
 
         $this->from('/')->post('/login', [
-            'role' => 'customer',
             'email' => 'surya@example.com',
             'password' => 'KaldaUser2026!',
         ])->assertRedirect('/');
 
-        $this->assertAuthenticatedAs($user);
-        $this->assertSame(1, BagItem::where('user_id', $user->id)->count());
+        $this->assertAuthenticatedAs($user, 'member');
+        $this->assertSame(1, BagItem::where('member_id', $user->id)->count());
     }
 
     public function test_expired_otp_is_rejected_and_cleared(): void

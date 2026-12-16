@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Mail\OtpMail;
-use App\Models\User;
+use App\Models\Member;
 use App\Services\WhatsAppSettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -21,7 +21,7 @@ class ForgotPasswordOtpTest extends TestCase
         Mail::fake();
         $this->seed();
 
-        $user = User::where('email', 'customer@kalda.id')->firstOrFail();
+        $user = Member::where('email', 'customer@kalda.id')->firstOrFail();
 
         $response = $this->from('/')->post('/forgot-password/send-otp', [
             'identifier' => 'customer@kalda.id',
@@ -55,11 +55,11 @@ class ForgotPasswordOtpTest extends TestCase
         ]);
 
         $this->seed();
-        $user = User::factory()->create([
+        $user = Member::create([
             'name' => 'Ferdi',
             'email' => 'ferdi@example.com',
             'phone' => '6283171715438',
-            'role' => 'customer',
+            'password' => bcrypt('password123'),
         ]);
 
         app(WhatsAppSettingsService::class)->updateSettings([
@@ -99,10 +99,11 @@ class ForgotPasswordOtpTest extends TestCase
             'otp_channel' => 'email',
         ])->assertRedirect('/')->assertSessionHasErrors('identifier');
 
-        $userWithoutPhone = User::factory()->create([
+        $userWithoutPhone = Member::create([
+            'name' => 'No Phone',
             'email' => 'nophone@example.com',
             'phone' => null,
-            'role' => 'customer',
+            'password' => bcrypt('password123'),
         ]);
 
         $this->from('/')->post('/forgot-password/send-otp', [
@@ -116,7 +117,7 @@ class ForgotPasswordOtpTest extends TestCase
         Mail::fake();
         $this->seed();
 
-        $user = User::where('email', 'customer@kalda.id')->firstOrFail();
+        $user = Member::where('email', 'customer@kalda.id')->firstOrFail();
 
         $this->post('/forgot-password/send-otp', [
             'identifier' => $user->email,
@@ -149,7 +150,7 @@ class ForgotPasswordOtpTest extends TestCase
         Mail::fake();
         $this->seed();
 
-        $user = User::where('email', 'customer@kalda.id')->firstOrFail();
+        $user = Member::where('email', 'customer@kalda.id')->firstOrFail();
 
         $this->post('/forgot-password/send-otp', [
             'identifier' => $user->email,
@@ -206,6 +207,6 @@ class ForgotPasswordOtpTest extends TestCase
             'role' => 'customer',
         ])->assertSessionHasNoErrors();
 
-        $this->assertAuthenticatedAs($user);
+        $this->assertAuthenticatedAs($user, 'member');
     }
 }

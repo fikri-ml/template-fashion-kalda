@@ -7,6 +7,7 @@ use App\Models\CmsPage;
 use App\Models\CmsSection;
 use App\Models\Look;
 use App\Models\LookItem;
+use App\Models\Member;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\SiteSetting;
@@ -41,12 +42,11 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        User::updateOrCreate(
+        Member::updateOrCreate(
             ['email' => 'customer@kalda.id'],
             [
                 'name' => 'Arief Pratama',
                 'password' => Hash::make('KaldaCustomer2026!'),
-                'role' => 'customer',
                 'email_verified_at' => now(),
             ]
         );

@@ -137,7 +137,8 @@ class OrderService
 
             $order = $this->orderRepository->create([
                 'order_number' => $this->uniqueOrderNumber(),
-                'user_id' => $request->user()?->id,
+                'user_id' => null,
+                'member_id' => $request->user('member')?->id,
                 'customer_name' => $validated['customer_name'],
                 'customer_email' => $validated['customer_email'],
                 'customer_phone' => $validated['customer_phone'],
