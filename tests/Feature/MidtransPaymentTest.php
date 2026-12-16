@@ -282,4 +282,67 @@ class MidtransPaymentTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('success');
     }
+
+    public function test_phone_only_member_gets_fallback_email_and_snap_token_endpoint_returns_json_or_error(): void
+    {
+        $this->seed();
+
+        app(MidtransSettingsService::class)->updateSettings([
+            'midtrans_active' => true,
+            'midtrans_is_production' => false,
+            'midtrans_client_key' => 'SB-Mid-client-TestKey123',
+            'midtrans_server_key' => 'SB-Mid-server-SecretKey123',
+        ]);
+
+        $phoneMember = Member::create([
+            'name' => 'Phone Member',
+            'email' => null,
+            'phone' => '6281299001122',
+            'password' => bcrypt('SecretPass2026!'),
+        ]);
+
+        $variant = ProductVariant::where('stock', '>', 0)->firstOrFail();
+
+        Http::fake([
+            'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::sequence()
+                ->push(['token' => 'snap-phone-123'], 201)
+                ->push(['error_messages' => ['Unauthorized server key']], 401),
+        ]);
+
+        $this->actingAs($phoneMember, 'member')
+            ->post('/bag/items', [
+                'product_variant_id' => $variant->id,
+                'quantity' => 1,
+            ])->assertRedirect();
+
+        $this->actingAs($phoneMember, 'member')
+            ->post('/checkout', [
+                'customer_name' => 'Phone Member',
+                'customer_email' => '',
+                'customer_phone' => '081299001122',
+                'shipping_address' => 'Jl. Sudirman No. 9',
+                'shipping_city' => 'Jakarta',
+                'shipping_postal_code' => '12190',
+                'shipping_method' => 'regular',
+                'payment_method' => 'midtrans',
+            ])->assertRedirect();
+
+        $order = Order::query()->latest('id')->firstOrFail();
+        $this->assertSame($phoneMember->id, $order->member_id);
+        $this->assertSame("member-{$phoneMember->id}@kalda.local", $order->customer_email);
+        $this->assertSame('snap-phone-123', $order->snap_token);
+
+        Http::assertSent(function ($request) use ($phoneMember, $order): bool {
+            return $request->url() === 'https://app.sandbox.midtrans.com/snap/v1/transactions'
+                && is_int($request['transaction_details']['gross_amount'])
+                && $request['customer_details']['email'] === "member-{$phoneMember->id}@kalda.local"
+                && $request['transaction_details']['order_id'] === $order->order_number;
+        });
+
+        // Retry snap token endpoint returns clear 422 JSON error on Midtrans failure
+        $this->actingAs($phoneMember, 'member')
+            ->postJson("/orders/{$order->order_number}/snap-token")
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Unauthorized server key');
+    }
 }

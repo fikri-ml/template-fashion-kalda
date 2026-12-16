@@ -84,6 +84,34 @@ class ProductRepository
         return Product::query()->with('variants')->find($id);
     }
 
+    public function findActiveBySlug(string $slug): ?Product
+    {
+        return Product::query()
+            ->where('is_active', true)
+            ->where('slug', $slug)
+            ->with([
+                'variants' => fn ($q) => $q->orderBy('id'),
+            ])
+            ->first();
+    }
+
+    /**
+     * @return Collection<int, Product>
+     */
+    public function getRelatedActiveProducts(Product $product, int $limit = 4): Collection
+    {
+        return Product::query()
+            ->where('is_active', true)
+            ->where('id', '!=', $product->id)
+            ->where('category', $product->category)
+            ->orderBy('sort_order')
+            ->with([
+                'variants' => fn ($q) => $q->orderBy('id'),
+            ])
+            ->limit($limit)
+            ->get();
+    }
+
     /**
      * @param  array<string, mixed>  $attributes
      */

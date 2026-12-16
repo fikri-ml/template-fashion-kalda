@@ -1,9 +1,9 @@
+import { router } from '@inertiajs/react';
 import { ArrowLeft, ArrowRight, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCart } from '../Contexts/CartContext';
 import { useLanguage } from '../Contexts/LanguageContext';
 import { formatIdr } from '../utils/formatIdr';
-import ArchiveSpecModal from './ArchiveSpecModal';
 import StudioAssetImage from './StudioAssetImage';
 
 const PANEL_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
@@ -39,18 +39,7 @@ function getHotspotCoords(lookItem, index) {
     return DEFAULT_HOTSPOT_COORDS[index % DEFAULT_HOTSPOT_COORDS.length];
 }
 
-function isFootwear(product, footwearIdSet) {
-    if (!product) {
-        return false;
-    }
-
-    return (
-        String(product.category ?? '').toLowerCase() === 'footwear' &&
-        footwearIdSet?.has(Number(product.id))
-    );
-}
-
-export default function LookbookSection({ looks = [], footwearIds = [] }) {
+export default function LookbookSection({ looks = [] }) {
     const { addItem, addLook } = useCart();
     const { t } = useLanguage();
     const [activeIndex, setActiveIndex] = useState(0);
@@ -59,8 +48,6 @@ export default function LookbookSection({ looks = [], footwearIds = [] }) {
     const [selectedVariants, setSelectedVariants] = useState({});
     const [submittingOutfit, setSubmittingOutfit] = useState(false);
     const [submittingItemId, setSubmittingItemId] = useState(null);
-    const [specModalOpen, setSpecModalOpen] = useState(false);
-    const [specModalIndex, setSpecModalIndex] = useState(0);
     const dragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, hasDragged: false });
     const suppressClickRef = useRef(false);
     const [dragOffsetPx, setDragOffsetPx] = useState(0);
@@ -97,37 +84,13 @@ export default function LookbookSection({ looks = [], footwearIds = [] }) {
     const totalLooks = looks.length;
     const activeLook = looks[activeIndex] ?? looks[0];
     const items = activeLook?.items ?? [];
-    const footwearIdSet = useMemo(
-        () => new Set(footwearIds.map((id) => Number(id))),
-        [footwearIds],
-    );
-    const specProducts = useMemo(() => items.map((item) => item.product).filter(Boolean), [items]);
     const panelAnimationKey = `${activeLook?.id ?? 'look'}-${items.map((item) => item.id).join('-')}`;
 
-    const openSpecModal = (index = 0) => {
-        if (!specProducts.length) {
+    const goToProductDetail = (product) => {
+        if (!product?.slug) {
             return;
         }
-        setSpecModalIndex(Math.max(0, Math.min(index, specProducts.length - 1)));
-        setSpecModalOpen(true);
-    };
-
-    const selectFootwearInArchive = (product) => {
-        if (!product) {
-            return;
-        }
-
-        window.dispatchEvent(
-            new CustomEvent('kalda:select-sneaker', {
-                detail: {
-                    id: product.id,
-                    slug: product.slug,
-                    name: product.name,
-                    openDetail: true,
-                    scroll: true,
-                },
-            }),
-        );
+        router.visit(`/products/${product.slug}`);
     };
 
     const getChosenVariant = (lookItem) => {
@@ -470,11 +433,7 @@ export default function LookbookSection({ looks = [], footwearIds = [] }) {
                                                                     type="button"
                                                                     onClick={(e) => {
                                                                         e.stopPropagation();
-                                                                        if (isFootwear(product, footwearIdSet)) {
-                                                                            selectFootwearInArchive(product);
-                                                                        } else {
-                                                                            openSpecModal(itemIndex);
-                                                                        }
+                                                                        goToProductDetail(product);
                                                                     }}
                                                                     aria-label={`Inspect ${product.name}`}
                                                                     className="flex h-6 w-6 cursor-pointer items-center justify-center focus:outline-none"
@@ -546,7 +505,7 @@ export default function LookbookSection({ looks = [], footwearIds = [] }) {
 
                                 <button
                                     type="button"
-                                    onClick={() => openSpecModal(0)}
+                                    onClick={() => goToProductDetail(items[0]?.product)}
                                     className="cursor-pointer text-xs font-medium uppercase tracking-[0.12em] text-[#111111] hover:underline"
                                 >
                                     {t.lookbook.inspectLook} {activeLook.code} →
@@ -607,13 +566,7 @@ export default function LookbookSection({ looks = [], footwearIds = [] }) {
                                             >
                                                 <button
                                                     type="button"
-                                                    onClick={() => {
-                                                        if (isFootwear(lookItem.product, footwearIdSet)) {
-                                                            selectFootwearInArchive(lookItem.product);
-                                                        } else {
-                                                            openSpecModal(itemIndex);
-                                                        }
-                                                    }}
+                                                    onClick={() => goToProductDetail(lookItem.product)}
                                                     aria-label={`Inspect ${lookItem.product?.name ?? 'piece'}`}
                                                     className="flex h-6 w-6 cursor-pointer items-center justify-center focus:outline-none"
                                                 >
@@ -686,18 +639,11 @@ export default function LookbookSection({ looks = [], footwearIds = [] }) {
                                 const isBusy = submittingItemId === lookItem.id;
                                 const canAdd = chosenVariant && chosenVariant.is_available && chosenVariant.stock > 0;
                                 const currentPrice = chosenVariant?.price_override_idr ?? product.price_idr;
-                                const specIndex = specProducts.findIndex((specProduct) => specProduct.id === product.id);
 
                                 return (
                                     <div
                                         key={`${panelAnimationKey}-${lookItem.id}`}
-                                        onClick={() => {
-                                            if (isFootwear(product, footwearIdSet)) {
-                                                selectFootwearInArchive(product);
-                                            } else {
-                                                openSpecModal(specIndex >= 0 ? specIndex : itemIndex);
-                                            }
-                                        }}
+                                        onClick={() => goToProductDetail(product)}
                                         onMouseEnter={() => setHighlightedProductId(product.id)}
                                         onMouseLeave={() => setHighlightedProductId(null)}
                                         style={{
@@ -846,15 +792,6 @@ export default function LookbookSection({ looks = [], footwearIds = [] }) {
                     </div>
                 </aside>
             </div>
-            <ArchiveSpecModal
-                open={specModalOpen}
-                onClose={() => setSpecModalOpen(false)}
-                items={specProducts}
-                initialIndex={specModalIndex}
-                contextLabel={`LOOK ${activeLook.code} — ${t.specModal.lookContextSuffix}`}
-                closeOnBackdrop={false}
-                closeOnEscape={false}
-            />
         </section>
     );
 }

@@ -25,4 +25,15 @@ class StorefrontController extends Controller
             'homeSections' => $this->cmsService->getPublishedHomeSections(),
         ]);
     }
+
+    public function showProduct(string $slug): Response
+    {
+        $product = $this->productRepository->findActiveBySlug($slug);
+        abort_unless($product !== null, 404);
+
+        return Inertia::render('ProductDetail', [
+            'product' => $product,
+            'relatedProducts' => $this->productRepository->getRelatedActiveProducts($product, 4),
+        ]);
+    }
 }

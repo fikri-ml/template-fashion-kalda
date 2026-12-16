@@ -57,7 +57,7 @@ class CheckoutController extends Controller
 
         $validated = $request->validate([
             'customer_name' => ['required', 'string', 'max:140'],
-            'customer_email' => ['required', 'email', 'max:160'],
+            'customer_email' => ['nullable', 'email', 'max:160'],
             'customer_phone' => ['required', 'string', 'max:32'],
             'shipping_address' => ['required', 'string', 'max:1000'],
             'shipping_city' => ['required', 'string', 'max:100'],
@@ -74,22 +74,30 @@ class CheckoutController extends Controller
 
         $order = $this->orderService->placeOrder($request, $validated);
         $autoOpenSnap = false;
+        $snapError = null;
 
         if ($order->payment_method !== 'cod' && $this->midtransService->isActive()) {
             try {
                 $this->midtransService->createSnapTransaction($order);
                 $autoOpenSnap = true;
             } catch (Throwable $exception) {
+                $snapError = $exception->getMessage();
                 Log::warning('Failed to create Midtrans Snap transaction on checkout.', [
                     'order_number' => $order->order_number,
-                    'error' => $exception->getMessage(),
+                    'error' => $snapError,
                 ]);
             }
         }
 
-        return redirect()
+        $redirect = redirect()
             ->route('orders.show', $order->order_number)
             ->with('auto_open_snap', $autoOpenSnap);
+
+        if ($snapError !== null) {
+            $redirect->with('error', 'Gagal memulai pembayaran Midtrans: '.$snapError);
+        }
+
+        return $redirect;
     }
 
     public function show(Request $request, string $orderNumber): Response

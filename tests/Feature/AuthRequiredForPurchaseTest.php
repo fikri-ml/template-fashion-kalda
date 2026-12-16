@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Member;
 use App\Models\Order;
 use App\Models\ProductVariant;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -55,6 +56,18 @@ class AuthRequiredForPurchaseTest extends TestCase
         ]);
 
         $this->get("/orders/{$order->order_number}")->assertRedirect($expectedRedirect);
+
+        // Admin logged into web guard without member guard is still blocked from member purchase endpoints
+        $admin = User::where('email', 'admin@kalda.id')->firstOrFail();
+        $this->actingAs($admin, 'web')
+            ->post('/bag/items', [
+                'product_variant_id' => $variant->id,
+                'quantity' => 1,
+            ])->assertRedirect($expectedRedirect);
+
+        $this->actingAs($admin, 'web')
+            ->get('/checkout')
+            ->assertRedirect($expectedRedirect);
     }
 
     public function test_guest_redirected_from_checkout_is_returned_to_checkout_after_customer_login(): void

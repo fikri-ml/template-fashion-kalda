@@ -20,6 +20,7 @@ use App\Http\Controllers\StorefrontController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [StorefrontController::class, 'index'])->name('home');
+Route::get('/products/{slug}', [StorefrontController::class, 'showProduct'])->name('products.show');
 
 Route::post('/login', [AuthController::class, 'login'])->name('login.attempt');
 Route::post('/register', [AuthController::class, 'register'])->name('register.store');
@@ -54,6 +55,7 @@ Route::middleware(['auth:member'])->group(function (): void {
     Route::get('/checkout', [CheckoutController::class, 'create'])->name('checkout.create');
     Route::post('/checkout', [CheckoutController::class, 'store'])->name('checkout.store');
     Route::get('/orders/{orderNumber}', [CheckoutController::class, 'show'])->name('orders.show');
+    Route::post('/orders/{orderNumber}/snap-token', [PaymentController::class, 'createSnapToken'])->name('orders.snap-token');
     Route::post('/orders/{orderNumber}/verify-payment', [PaymentController::class, 'verifyOrderPayment'])->name('orders.verify-payment');
 });
 

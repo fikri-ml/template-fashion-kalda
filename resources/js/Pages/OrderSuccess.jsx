@@ -5,6 +5,11 @@ import StorefrontLayout from '../Layouts/StorefrontLayout';
 import { formatIdr } from '../utils/formatIdr';
 import { loadMidtransSnapScript } from '../utils/midtransSnap';
 
+function getXsrfToken() {
+    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
+}
+
 function paymentBadge(order) {
     const status = String(order?.payment_status ?? '').toLowerCase();
     const isCod = order?.payment_method === 'cod';
@@ -49,7 +54,7 @@ export default function OrderSuccess({ order, shippingLabel, paymentLabel, autoO
     const badge = paymentBadge(order);
 
     const canPayWithMidtrans = Boolean(
-        !isCod && midtrans_active && midtrans_client_key && order?.snap_token && isUnpaid,
+        !isCod && midtrans_active && midtrans_client_key && isUnpaid,
     );
 
     const verifyPaymentStatus = useCallback(() => {
@@ -69,11 +74,45 @@ export default function OrderSuccess({ order, shippingLabel, paymentLabel, autoO
     }, [order?.order_number, checkingStatus]);
 
     const openSnapPopup = useCallback(async () => {
-        if (!order?.snap_token || !midtrans_client_key || openingSnap) {
+        if (!midtrans_client_key || openingSnap) {
             return;
         }
 
         setOpeningSnap(true);
+        let token = order?.snap_token || '';
+
+        if (!token && order?.order_number) {
+            try {
+                const res = await fetch(`/orders/${order.order_number}/snap-token`, {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-XSRF-TOKEN': getXsrfToken(),
+                    },
+                });
+                const payload = await res.json().catch(() => ({}));
+                if (!res.ok || !payload.snap_token) {
+                    setOpeningSnap(false);
+                    toast({
+                        type: 'error',
+                        title: 'MIDTRANS',
+                        message: payload.message || 'Gagal membuat Snap Token Midtrans.',
+                    });
+                    return;
+                }
+                token = payload.snap_token;
+            } catch {
+                setOpeningSnap(false);
+                toast({
+                    type: 'error',
+                    title: 'MIDTRANS',
+                    message: 'Tidak dapat terhubung ke server pembayaran.',
+                });
+                return;
+            }
+        }
+
         const snap = await loadMidtransSnapScript(midtrans_client_key, midtrans_is_production);
         setOpeningSnap(false);
 
@@ -86,7 +125,7 @@ export default function OrderSuccess({ order, shippingLabel, paymentLabel, autoO
             return;
         }
 
-        snap.pay(order.snap_token, {
+        snap.pay(token, {
             onSuccess: () => {
                 toast({
                     type: 'success',

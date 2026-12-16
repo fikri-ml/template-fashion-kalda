@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatIdr } from '../utils/formatIdr';
 import StudioAssetImage from './StudioAssetImage';
@@ -121,6 +122,10 @@ export default function SearchOverlay({ open, onClose, sneakers = [], looks = []
 
     const handleSelectSneaker = (entry) => {
         onClose();
+        if (entry?.sneaker?.slug) {
+            router.visit(`/products/${entry.sneaker.slug}`);
+            return;
+        }
         window.dispatchEvent(
             new CustomEvent('kalda:select-sneaker', {
                 detail: { index: entry.originalIndex, id: entry.sneaker.id },
@@ -131,6 +136,10 @@ export default function SearchOverlay({ open, onClose, sneakers = [], looks = []
 
     const handleSelectLookEntry = (entry) => {
         onClose();
+        if (entry.type === 'piece' && entry.product?.slug) {
+            router.visit(`/products/${entry.product.slug}`);
+            return;
+        }
         window.dispatchEvent(
             new CustomEvent('kalda:select-look', {
                 detail: {
@@ -145,9 +154,8 @@ export default function SearchOverlay({ open, onClose, sneakers = [], looks = []
 
     return (
         <div
-            className={`fixed inset-0 z-50 transition-opacity duration-300 ${
-                open ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
-            }`}
+            className={`fixed inset-0 z-50 transition-opacity duration-300 ${open ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+                }`}
             role="dialog"
             aria-modal="true"
             aria-label="Instant Archive Search"
@@ -159,9 +167,8 @@ export default function SearchOverlay({ open, onClose, sneakers = [], looks = []
             />
 
             <div
-                className={`relative z-10 max-h-[85vh] w-full overflow-y-auto rounded-none border-b border-black/15 bg-[#F8F8F6] text-[#111111] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    open ? 'translate-y-0' : '-translate-y-full'
-                }`}
+                className={`relative z-10 max-h-[85vh] w-full overflow-y-auto rounded-none border-b border-black/15 bg-[#F8F8F6] text-[#111111] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${open ? 'translate-y-0' : '-translate-y-full'
+                    }`}
             >
                 <div className="mx-auto w-full max-w-[1440px] px-6 py-6 md:px-12 md:py-8">
                     <div className="flex items-end gap-4 border-b border-black/40 transition-colors focus-within:border-black">

@@ -7,6 +7,7 @@ use App\Services\MidtransService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Throwable;
 
 class PaymentController extends Controller
 {
@@ -25,7 +26,11 @@ class PaymentController extends Controller
             return response()->json(['message' => 'Invalid signature.'], 403);
         }
 
-        $order = Order::query()->where('order_number', $orderId)->first();
+        $baseOrderNumber = preg_replace('/-R\d+$/', '', $orderId) ?? $orderId;
+        $order = Order::query()
+            ->where('order_number', $orderId)
+            ->orWhere('order_number', $baseOrderNumber)
+            ->first();
 
         if ($order === null) {
             return response()->json(['message' => 'Order not found.'], 404);
@@ -56,5 +61,43 @@ class PaymentController extends Controller
         $result = $this->midtransService->syncOrderStatus($order);
 
         return back()->with($result['success'] ? 'success' : 'info', $result['message']);
+    }
+
+    public function createSnapToken(Request $request, string $orderNumber): JsonResponse
+    {
+        $order = Order::query()
+            ->where('order_number', $orderNumber)
+            ->orWhere('id', ctype_digit($orderNumber) ? (int) $orderNumber : 0)
+            ->firstOrFail();
+
+        if ($order->member_id !== null || $order->user_id !== null) {
+            $member = $request->user('member');
+            $admin = $request->user('web');
+            abort_unless(
+                ($member !== null && $member->id === $order->member_id)
+                || ($admin !== null && $admin->isAdmin()),
+                404,
+            );
+        }
+
+        if ($order->payment_method === 'cod') {
+            return response()->json(['message' => 'Pesanan COD tidak menggunakan Midtrans.'], 422);
+        }
+
+        if (strtolower((string) $order->payment_status) === 'paid') {
+            return response()->json(['message' => 'Pesanan ini sudah dibayar.'], 422);
+        }
+
+        try {
+            $snapToken = $this->midtransService->createSnapTransaction($order, $order->snap_token !== null);
+
+            return response()->json([
+                'snap_token' => $snapToken,
+            ]);
+        } catch (Throwable $exception) {
+            return response()->json([
+                'message' => $exception->getMessage() ?: 'Gagal membuat Snap Token Midtrans.',
+            ], 422);
+        }
     }
 }

@@ -6,7 +6,7 @@ import { useToast } from './ToastContext';
 const DEFAULT_WHATSAPP_NUMBER = '6283171715438';
 export const PENDING_PURCHASE_KEY = 'kalda_pending_purchase_action';
 export const REQUIRE_LOGIN_EVENT = 'kalda:require-login';
-export const PURCHASE_LOGIN_NOTICE = 'Silakan masuk atau daftar terlebih dahulu untuk melanjutkan pembelian.';
+export const PURCHASE_LOGIN_NOTICE = 'Silakan login sebagai member terlebih dahulu untuk membeli atau menambahkan produk ke tas.';
 
 const CartContext = createContext({
     items: [],

@@ -1,30 +1,25 @@
+import { Link, router, usePage } from '@inertiajs/react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useCart } from '../Contexts/CartContext';
 import { useLanguage } from '../Contexts/LanguageContext';
 import { formatIdr } from '../utils/formatIdr';
-import ArchiveSpecModal from './ArchiveSpecModal';
 import StudioAssetImage from './StudioAssetImage';
 
 export default function SneakerShowcaseSection({ sneakers = [] }) {
-    const { addItem } = useCart();
+    const { auth } = usePage().props;
+    const { addItem, requireLoginForPurchase } = useCart();
     const { t } = useLanguage();
     const [activeIndex, setActiveIndex] = useState(0);
-    const [viewMode, setViewMode] = useState('runway'); // 'runway' | 'detail'
-    const [activeImageIndex, setActiveImageIndex] = useState(0);
     const [selectedVariantByProduct, setSelectedVariantByProduct] = useState({});
     const [submitting, setSubmitting] = useState(false);
     const [sizePromptActive, setSizePromptActive] = useState(false);
-    const [specModalOpen, setSpecModalOpen] = useState(false);
     const sectionRef = useRef(null);
     const sizePromptTimerRef = useRef(null);
     const dragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, hasDragged: false });
-    const detailDragRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, hasDragged: false });
     const suppressClickRef = useRef(false);
     const [dragDelta, setDragDelta] = useState(0);
     const [isDragging, setIsDragging] = useState(false);
-    const [detailDragDelta, setDetailDragDelta] = useState(0);
-    const [isDetailDragging, setIsDetailDragging] = useState(false);
 
     useEffect(() => {
         if (!sneakers.length) {
@@ -51,11 +46,6 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
 
             if (nextIdx >= 0 && nextIdx < sneakers.length) {
                 setActiveIndex(nextIdx);
-                setActiveImageIndex(0);
-            }
-
-            if (detail.openDetail === true) {
-                setViewMode('detail');
             }
 
             if (detail.scroll === true) {
@@ -75,9 +65,6 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
 
     const total = sneakers.length;
     const activeSneaker = sneakers[activeIndex] ?? sneakers[0];
-    const gallery = activeSneaker.gallery_images?.length
-        ? activeSneaker.gallery_images
-        : [activeSneaker.primary_image];
     const variants = activeSneaker.variants ?? [];
     const selectedVariantId = selectedVariantByProduct[activeSneaker.id] ?? null;
     const selectedVariant = variants.find((v) => v.id === selectedVariantId) ?? null;
@@ -87,15 +74,6 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
     const switchSneaker = (nextIndex) => {
         const clamped = (nextIndex + total) % total;
         setActiveIndex(clamped);
-        setActiveImageIndex(0);
-    };
-
-    const switchGalleryImage = (step) => {
-        if (gallery.length <= 1) {
-            return;
-        }
-
-        setActiveImageIndex((current) => (current + step + gallery.length) % gallery.length);
     };
 
     const handleDetailPointerDown = (e) => {
@@ -286,6 +264,15 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
     };
 
     const handleAddToBag = () => {
+        if (!auth?.member) {
+            requireLoginForPurchase(
+                selectedVariant
+                    ? { type: 'addItem', variantId: selectedVariant.id, quantity: 1 }
+                    : { type: 'redirect', url: `/products/${activeSneaker.slug}` },
+            );
+            return;
+        }
+
         if (!selectedVariant || selectedVariant.stock <= 0 || !selectedVariant.is_available) {
             setSizePromptActive(true);
             if (sizePromptTimerRef.current) {
@@ -320,34 +307,10 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                             {pad(activeIndex + 1)} / {pad(total)}
                         </span>
                     </div>
-
-                    <div className="flex items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setViewMode('runway')}
-                            className={`px-3 py-1 text-[11px] uppercase tracking-[0.14em] transition-colors ${viewMode === 'runway'
-                                ? 'bg-[#111111] text-[#FFFFFF]'
-                                : 'border border-[#DCDAD5] text-[#7A7873] hover:text-[#111111]'
-                                }`}
-                        >
-                            {t.sneakers.runway}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setViewMode('detail')}
-                            className={`px-3 py-1 text-[11px] uppercase tracking-[0.14em] transition-colors ${viewMode === 'detail'
-                                ? 'bg-[#111111] text-[#FFFFFF]'
-                                : 'border border-[#DCDAD5] text-[#7A7873] hover:text-[#111111]'
-                                }`}
-                        >
-                            {t.sneakers.detailView}
-                        </button>
-                    </div>
                 </div>
             </div>
 
-            {viewMode === 'runway' ? (
-                <div className="flex flex-1 flex-col justify-between gap-10">
+            <div className="flex flex-1 flex-col justify-between gap-10">
                     <div className="grid w-full max-w-none grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] items-center gap-4 pl-6 md:pl-10 lg:pl-[max(2.5rem,calc((100vw-1440px)/2+2.5rem))] pr-0">
                         {/* Left Title & Quick Details */}
                         <div>
@@ -366,14 +329,13 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                 </p>
                             )}
 
-                            <button
-                                type="button"
-                                onClick={() => setSpecModalOpen(true)}
+                            <Link
+                                href={`/products/${activeSneaker.slug}`}
                                 className="mt-6 inline-flex cursor-pointer items-center gap-2 border-b border-[#111111] pb-1 text-xs font-medium uppercase tracking-[0.14em] text-[#111111] transition-opacity hover:opacity-75"
                             >
                                 <span>{t.sneakers.viewDetails}</span>
                                 <span>→</span>
-                            </button>
+                            </Link>
                         </div>
 
                         {/* Right-Anchored Quarter-Circle (1/4 Circle) Arc Sneaker Runway */}
@@ -486,7 +448,11 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                                                 return;
                                             }
                                             if (isActive) {
-                                                setViewMode('detail');
+                                                if (sneaker.slug) {
+                                                    router.visit(`/products/${sneaker.slug}`);
+                                                } else {
+                                                    setViewMode('detail');
+                                                }
                                             } else {
                                                 switchSneaker(index);
                                             }
@@ -619,194 +585,6 @@ export default function SneakerShowcaseSection({ sneakers = [] }) {
                         </div>
                     </div>
                 </div>
-            ) : (
-                /* Focused Detail View (Asymmetric 2-Column) */
-                <div className="mx-auto max-w-[1440px] px-6 md:px-10 grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-10 lg:gap-14 items-start">
-                    {/* Left: Hero Image + 4 Angle Thumbnails + Bottom Nav */}
-                    <div>
-                        <div
-                            onPointerDown={handleDetailPointerDown}
-                            onPointerMove={handleDetailPointerMove}
-                            onPointerUp={handleDetailPointerEnd}
-                            onPointerCancel={handleDetailPointerEnd}
-                            onPointerLeave={handleDetailPointerEnd}
-                            className={`aspect-[3/2] w-full bg-[#F5F5F4] border border-[#E5E5E5] overflow-hidden select-none touch-pan-y ${gallery.length > 1 ? 'cursor-grab active:cursor-grabbing' : ''
-                                } ${isDetailDragging ? 'cursor-grabbing' : ''}`}
-                        >
-                            <div
-                                className="flex h-full w-full"
-                                style={{
-                                    transform: `translate3d(${detailDragDelta}px, 0, 0) translateX(${-activeImageIndex * 100}%)`,
-                                    transition: isDetailDragging
-                                        ? 'none'
-                                        : 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)',
-                                }}
-                            >
-                                {gallery.map((imgSrc, idx) => (
-                                    <div
-                                        key={`${activeSneaker.id}-slide-${idx}`}
-                                        className="flex h-full w-full shrink-0 items-center justify-center"
-                                        aria-hidden={idx !== activeImageIndex}
-                                    >
-                                        <StudioAssetImage
-                                            src={imgSrc}
-                                            alt={`${activeSneaker.name} angle ${idx + 1}`}
-                                            draggable={false}
-                                            className="h-full w-full p-4 md:p-8"
-                                        />
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
-                            <div className="flex items-center gap-2.5">
-                                {gallery.map((imgSrc, idx) => {
-                                    const isActiveThumb = idx === activeImageIndex;
-                                    return (
-                                        <button
-                                            key={`${activeSneaker.id}-thumb-${idx}`}
-                                            type="button"
-                                            onClick={() => setActiveImageIndex(idx)}
-                                            aria-label={`View angle ${idx + 1}`}
-                                            className={`h-14 w-16 bg-[#F5F5F4] border overflow-hidden transition-colors ${isActiveThumb
-                                                ? 'border-[#111111]'
-                                                : 'border-[#E5E5E5] hover:border-[#7A7873]'
-                                                }`}
-                                        >
-                                            <StudioAssetImage
-                                                src={imgSrc}
-                                                alt=""
-                                                className="h-full w-full p-1"
-                                            />
-                                        </button>
-                                    );
-                                })}
-                            </div>
-
-                            <div className="flex items-center gap-3">
-                                <button
-                                    type="button"
-                                    onClick={() => switchSneaker(activeIndex - 1)}
-                                    aria-label="Previous sneaker"
-                                    className="flex h-8 w-8 items-center justify-center rounded-full border border-[#DCDAD5] text-[#111111] hover:border-[#111111]"
-                                >
-                                    <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
-                                </button>
-                                <span className="text-xs font-medium tracking-wider text-[#7A7873]">
-                                    {pad(activeIndex + 1)} / {pad(total)}
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={() => switchSneaker(activeIndex + 1)}
-                                    aria-label="Next sneaker"
-                                    className="flex h-8 w-8 items-center justify-center rounded-full border border-[#DCDAD5] text-[#111111] hover:border-[#111111]"
-                                >
-                                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Right: Editorial Spec, Size Grid 40-46, Add to Bag */}
-                    <div className="flex flex-col justify-between">
-                        <div>
-                            <p className="text-[11px] uppercase tracking-[0.16em] text-[#7A7873]">
-                                {activeSneaker.eyebrow}
-                            </p>
-                            <h2 className="mt-2 font-[family-name:var(--font-display)] text-4xl md:text-5xl font-bold uppercase tracking-[0.06em] leading-[1.04] text-[#111111]">
-                                {activeSneaker.name}
-                            </h2>
-                            <p className="mt-3 text-lg font-medium text-[#111111]">
-                                {formatIdr(selectedVariant?.price_override_idr ?? activeSneaker.price_idr)}
-                            </p>
-
-                            {activeSneaker.description && (
-                                <p className="mt-4 text-xs leading-relaxed text-[#7A7873]">
-                                    {activeSneaker.description}
-                                </p>
-                            )}
-
-                            <div className="mt-8 border-t border-[#E5E5E5] pt-6">
-                                <div className="flex items-center justify-between mb-3">
-                                    <span className="text-xs font-medium uppercase tracking-[0.14em] text-[#111111]">
-                                        {t.sneakers.selectSize}
-                                    </span>
-                                    {selectedVariant ? (
-                                        <span className="text-[11px] text-[#7A7873]">
-                                            {selectedVariant.stock} {t.sneakers.inStock}
-                                        </span>
-                                    ) : sizePromptActive ? (
-                                        <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#111111]">
-                                            {t.sneakers.selectSizeBelow}
-                                        </span>
-                                    ) : null}
-                                </div>
-
-                                <div
-                                    className={`grid grid-cols-4 gap-2 transition-shadow ${sizePromptActive ? 'p-1 ring-1 ring-[#111111]' : ''
-                                        }`}
-                                >
-                                    {variants.map((variant) => {
-                                        const outOfStock = !variant.is_available || variant.stock <= 0;
-                                        const isSelected = selectedVariantId === variant.id;
-
-                                        return (
-                                            <button
-                                                key={variant.id}
-                                                type="button"
-                                                disabled={outOfStock}
-                                                onClick={() => handleSelectSize(variant)}
-                                                className={`py-2.5 text-xs font-medium border transition-colors ${outOfStock
-                                                    ? 'border-[#E5E5E5] bg-[#F5F5F4] text-[#D6D4CF] line-through cursor-not-allowed'
-                                                    : isSelected
-                                                        ? 'border-[#111111] bg-[#111111] text-[#FFFFFF]'
-                                                        : 'border-[#DCDAD5] bg-[#FFFFFF] text-[#111111] hover:border-[#111111]'
-                                                    }`}
-                                            >
-                                                {variant.size_label}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="mt-8">
-                            <button
-                                type="button"
-                                disabled={submitting}
-                                onClick={handleAddToBag}
-                                className={`flex w-full items-center justify-center py-4 text-xs font-medium uppercase tracking-[0.14em] transition-colors cursor-pointer ${selectedVariant
-                                    ? 'bg-[#111111] text-[#FFFFFF] hover:bg-[#1C1C1C]'
-                                    : 'border border-[#DCDAD5] bg-[#F5F5F4] text-[#111111] hover:border-[#111111]'
-                                    }`}
-                            >
-                                {submitting
-                                    ? t.sneakers.adding
-                                    : selectedVariant
-                                        ? t.sneakers.addToBag
-                                        : t.sneakers.selectASize}
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => setViewMode('runway')}
-                                className="mt-4 text-xs uppercase tracking-[0.14em] text-[#7A7873] hover:text-[#111111]"
-                            >
-                                {t.sneakers.backToRunway}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-            <ArchiveSpecModal
-                open={specModalOpen}
-                onClose={() => setSpecModalOpen(false)}
-                items={sneakers}
-                initialIndex={activeIndex}
-                contextLabel={t.specModal.footwearContext}
-            />
         </section>
     );
 }

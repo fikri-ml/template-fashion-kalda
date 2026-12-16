@@ -135,12 +135,16 @@ class OrderService
             $isCod = $paymentMethod === 'cod';
             $isMidtrans = $paymentMethod === 'midtrans';
 
+            $member = $request->user('member');
+            $fallbackEmail = $member?->email ?: 'member-'.($member?->id ?? 0).'@kalda.local';
+            $customerEmail = trim((string) ($validated['customer_email'] ?? '')) ?: $fallbackEmail;
+
             $order = $this->orderRepository->create([
                 'order_number' => $this->uniqueOrderNumber(),
                 'user_id' => null,
-                'member_id' => $request->user('member')?->id,
+                'member_id' => $member?->id,
                 'customer_name' => $validated['customer_name'],
-                'customer_email' => $validated['customer_email'],
+                'customer_email' => $customerEmail,
                 'customer_phone' => $validated['customer_phone'],
                 'shipping_address' => $validated['shipping_address'],
                 'shipping_city' => $validated['shipping_city'],

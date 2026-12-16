@@ -29,11 +29,28 @@ class MidtransSettingsService
     {
         $raw = $this->getRawSettings();
 
+        $dbClientKey = trim((string) ($raw['midtrans_client_key'] ?? ''));
+        $dbServerKey = $this->decryptServerKey($raw['midtrans_server_key'] ?? null);
+
+        $envClientKey = trim((string) env('MIDTRANS_CLIENT_KEY', ''));
+        $envServerKey = trim((string) env('MIDTRANS_SERVER_KEY', ''));
+
+        $clientKey = $dbClientKey !== '' ? $dbClientKey : $envClientKey;
+        $serverKey = $dbServerKey !== '' ? $dbServerKey : $envServerKey;
+
+        $active = array_key_exists('midtrans_active', $raw)
+            ? (bool) $raw['midtrans_active']
+            : ($clientKey !== '' && $serverKey !== '');
+
+        $isProduction = array_key_exists('midtrans_is_production', $raw)
+            ? (bool) $raw['midtrans_is_production']
+            : (bool) env('MIDTRANS_IS_PRODUCTION', false);
+
         return [
-            'midtrans_active' => (bool) ($raw['midtrans_active'] ?? false),
-            'midtrans_is_production' => (bool) ($raw['midtrans_is_production'] ?? false),
-            'midtrans_client_key' => trim((string) ($raw['midtrans_client_key'] ?? '')),
-            'midtrans_server_key' => $this->decryptServerKey($raw['midtrans_server_key'] ?? null),
+            'midtrans_active' => $active,
+            'midtrans_is_production' => $isProduction,
+            'midtrans_client_key' => $clientKey,
+            'midtrans_server_key' => $serverKey,
         ];
     }
 

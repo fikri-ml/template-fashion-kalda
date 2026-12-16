@@ -529,8 +529,12 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
         };
 
         window.addEventListener(REQUIRE_LOGIN_EVENT, handleRequireLogin);
+        window.addEventListener('open-member-login', handleRequireLogin);
 
-        return () => window.removeEventListener(REQUIRE_LOGIN_EVENT, handleRequireLogin);
+        return () => {
+            window.removeEventListener(REQUIRE_LOGIN_EVENT, handleRequireLogin);
+            window.removeEventListener('open-member-login', handleRequireLogin);
+        };
     }, []);
 
     useEffect(() => {
@@ -576,6 +580,8 @@ function StorefrontLayoutContent({ children, homeSections = [] }) {
                 addLook(action.lookId, action.variantMap || {});
             } else if (action?.type === 'checkout') {
                 router.visit(action.url || '/checkout');
+            } else if (action?.type === 'redirect' && action.url && window.location.pathname !== action.url) {
+                router.visit(action.url);
             }
         } catch {
             // ignore malformed pending action

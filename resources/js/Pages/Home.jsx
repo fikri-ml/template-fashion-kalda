@@ -20,11 +20,6 @@ export default function Home({
         [featuredSneakers],
     );
 
-    const footwearIds = useMemo(
-        () => archiveSneakers.map((item) => Number(item.id)),
-        [archiveSneakers],
-    );
-
     return (
         <StorefrontLayout homeSections={homeSections}>
             <Head title={siteSettings?.seo?.meta_title || 'Editorial Footwear & Lookbook'} />
@@ -50,7 +45,7 @@ export default function Home({
                     </div>
                 </section>
             )}
-            <LookbookSection looks={looks} footwearIds={footwearIds} />
+            <LookbookSection looks={looks} />
             <SneakerShowcaseSection sneakers={archiveSneakers} />
         </StorefrontLayout>
     );

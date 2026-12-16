@@ -29,7 +29,7 @@ class MidtransService
             && $settings['midtrans_server_key'] !== '';
     }
 
-    public function createSnapTransaction(Order $order): string
+    public function createSnapTransaction(Order $order, bool $forceUniqueOrderId = false): string
     {
         $settings = $this->midtransSettingsService->getStoredSettings();
         $serverKey = $settings['midtrans_server_key'];
@@ -44,42 +44,66 @@ class MidtransService
 
         $order->loadMissing('items');
 
+        $grossAmount = (int) round((float) $order->total_idr);
+
         $itemDetails = $order->items->map(fn ($item): array => [
             'id' => (string) ($item->product_variant_id ?? $item->id),
-            'price' => (int) $item->unit_price_idr,
-            'quantity' => (int) $item->quantity,
+            'price' => (int) round((float) $item->unit_price_idr),
+            'quantity' => max(1, (int) $item->quantity),
             'name' => mb_substr((string) $item->product_name_snapshot.' ('.$item->size_label_snapshot.')', 0, 50),
         ])->values()->all();
 
-        if ((int) $order->shipping_cost_idr > 0) {
+        $shippingCost = (int) round((float) $order->shipping_cost_idr);
+        if ($shippingCost > 0) {
             $itemDetails[] = [
                 'id' => 'SHIPPING',
-                'price' => (int) $order->shipping_cost_idr,
+                'price' => $shippingCost,
                 'quantity' => 1,
                 'name' => 'Shipping Cost',
             ];
         }
 
+        $itemsSum = array_reduce(
+            $itemDetails,
+            static fn (int $carry, array $row): int => $carry + ($row['price'] * $row['quantity']),
+            0,
+        );
+
+        $rawEmail = trim((string) $order->customer_email);
+        $customerEmail = filter_var($rawEmail, FILTER_VALIDATE_EMAIL) !== false
+            ? $rawEmail
+            : 'member-'.($order->member_id ?: $order->id).'@kalda.local';
+
+        $customerName = trim((string) $order->customer_name) ?: 'KALDA Member';
+        $customerPhone = trim((string) $order->customer_phone) ?: '080000000000';
+
+        $midtransOrderId = $forceUniqueOrderId
+            ? $order->order_number.'-R'.now()->timestamp
+            : $order->order_number;
+
         $payload = [
             'transaction_details' => [
-                'order_id' => $order->order_number,
-                'gross_amount' => (int) $order->total_idr,
+                'order_id' => $midtransOrderId,
+                'gross_amount' => $grossAmount,
             ],
             'customer_details' => [
-                'first_name' => $order->customer_name,
-                'email' => $order->customer_email,
-                'phone' => $order->customer_phone,
+                'first_name' => $customerName,
+                'email' => $customerEmail,
+                'phone' => $customerPhone,
                 'shipping_address' => [
-                    'first_name' => $order->customer_name,
-                    'phone' => $order->customer_phone,
-                    'address' => $order->shipping_address,
-                    'city' => $order->shipping_city,
-                    'postal_code' => $order->shipping_postal_code,
+                    'first_name' => $customerName,
+                    'phone' => $customerPhone,
+                    'address' => trim((string) $order->shipping_address),
+                    'city' => trim((string) $order->shipping_city),
+                    'postal_code' => trim((string) $order->shipping_postal_code),
                     'country_code' => 'IDN',
                 ],
             ],
-            'item_details' => $itemDetails,
         ];
+
+        if ($itemDetails !== [] && $itemsSum === $grossAmount) {
+            $payload['item_details'] = $itemDetails;
+        }
 
         $response = Http::withBasicAuth($serverKey, '')
             ->acceptJson()
